@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Nothing leaves the device: no cloud backup, no device-to-device transfer.
+    Nothing leaves the device: no cloud backup, no device-to-device transfer
+    (which ignores allowBackup="false" for apps targeting Android 12+, and
+    which Seedvault on GrapheneOS uses). Every domain is listed because
+    "root" alone doesn't cover the others.
     A copied code hash on a new phone would be useless anyway — Claustrum
     there isn't device owner until it is provisioned again.
 -->
@@ -11,6 +14,10 @@
         <exclude domain="database" />
         <exclude domain="sharedpref" />
         <exclude domain="external" />
+        <exclude domain="device_root" />
+        <exclude domain="device_file" />
+        <exclude domain="device_database" />
+        <exclude domain="device_sharedpref" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="root" />
@@ -18,5 +25,9 @@
         <exclude domain="database" />
         <exclude domain="sharedpref" />
         <exclude domain="external" />
+        <exclude domain="device_root" />
+        <exclude domain="device_file" />
+        <exclude domain="device_database" />
+        <exclude domain="device_sharedpref" />
     </device-transfer>
 </data-extraction-rules>

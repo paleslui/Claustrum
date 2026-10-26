@@ -19,6 +19,8 @@ import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.Switch
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 
 /**
  * The only screen. Shows setup on first run, then the lock status with either
@@ -81,6 +83,15 @@ class MainActivity : Activity() {
     private lateinit var removeMessage: TextView
     private lateinit var removeConfirm: Button
     private lateinit var removedPanel: View
+
+    private var backIntercepted = false
+    private val stepBack = OnBackInvokedCallback {
+        when (screen) {
+            Screen.CODE_CONFIRM -> go(Screen.CODE_SHOW)
+            Screen.CODE_SHOW -> onCodeCancelled()
+            else -> Unit
+        }
+    }
 
     private val onHardenedChanged = CompoundButton.OnCheckedChangeListener { _, checked ->
         Locker.run({ Locker.whileUnlocked(app) { it.hardened = checked } to Locker.status(app) }) { (ok, s) ->
@@ -175,6 +186,18 @@ class MainActivity : Activity() {
             Screen.MAIN -> renderMain(s)
             else -> Unit
         }
+        interceptBack(current == Screen.CODE_SHOW || current == Screen.CODE_CONFIRM)
+    }
+
+    /** Inside the code steps, back goes one step back instead of closing the app (and losing the code). */
+    private fun interceptBack(wanted: Boolean) {
+        if (wanted == backIntercepted) return
+        if (wanted) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, stepBack)
+        } else {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(stepBack)
+        }
+        backIntercepted = wanted
     }
 
     private fun renderMain(s: Status) {
@@ -193,6 +216,7 @@ class MainActivity : Activity() {
                     names.joinToString(", ").ifEmpty { getString(R.string.status_restrictions_none) }))
             }
             add(getString(if (s.hardened) R.string.status_hardened_on else R.string.status_hardened_off))
+            if (s.hardened && unlockedFor > 0) add(getString(R.string.status_adb_after_unlock))
             if (!s.exactAlarms) add(getString(R.string.status_inexact_alarms))
         }.joinToString("\n")
 

@@ -43,6 +43,7 @@
     <string name="restriction_add_user">Nutzer hinzufügen</string>
     <string name="restriction_debugging">Debugging/ADB</string>
     <string name="status_hardened_on">Gehärteter Modus: an</string>
+    <string name="status_adb_after_unlock">ADB kommt nach dem Entsperren nicht von selbst zurück: USB-Debugging in den Entwickleroptionen wieder einschalten.</string>
     <string name="status_hardened_off">Gehärteter Modus: aus (ADB bleibt verfügbar)</string>
     <string name="status_inexact_alarms">Exakte Alarme sind nicht erlaubt: Die automatische Sperre kann sich verspäten.</string>
 
@@ -72,7 +73,7 @@
     <string name="regenerate">Neuen Code erzeugen</string>
     <string name="regenerated">Neuer Code gespeichert. Der alte gilt nicht mehr.</string>
     <string name="hardened">Gehärteter Modus</string>
-    <string name="hardened_explain">Sperrt beim Sperren zusätzlich die Debugging-Funktionen: ADB ist dann aus, bis du wieder entsperrst (danach USB-Debugging in den Entwickleroptionen wieder einschalten). Erst einschalten, wenn alles getestet ist.</string>
+    <string name="hardened_explain">Sperrt beim Sperren zusätzlich die Debugging-Funktionen: ADB ist dann aus, bis du wieder entsperrst. Danach USB-Debugging (falls nötig auch die Entwickleroptionen) von Hand wieder einschalten. Erst einschalten, wenn alles getestet ist.</string>
     <string name="remove">Claustrum entfernen …</string>
     <string name="remove_explain">Hebt alle Sperren auf, gibt die Device-Owner-Rechte ab und bietet danach die Deinstallation an. Private DNS bleibt auf NextDNS, lässt sich aber wieder frei ändern. Zur Bestätigung den Code eingeben:</string>
     <string name="remove_confirm">Endgültig entfernen</string>

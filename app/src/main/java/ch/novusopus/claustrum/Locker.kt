@@ -1,5 +1,6 @@
 package ch.novusopus.claustrum
 
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.admin.DevicePolicyManager
@@ -13,6 +14,7 @@ import android.os.SystemClock
 import android.os.UserManager
 import android.util.Log
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class DnsOutcome { OK, HOST_NOT_SERVING, FAILURE_SETTING, INVALID_HOST, NOT_DEVICE_OWNER, REFUSED, ERROR }
 
@@ -59,6 +61,10 @@ object Locker {
     const val HARDENED_RESTRICTION = UserManager.DISALLOW_DEBUGGING_FEATURES
 
     private const val TAG = "Claustrum"
+    private const val BROADCAST_BUDGET_MS = 45_000L
+
+    // Pending alarms survive an app update and fire at the new version, so
+    // these actions and RelockReceiver's class name must stay as they are.
     const val ACTION_RELOCK = "ch.novusopus.claustrum.RELOCK"
     const val ACTION_RETRY_DNS = "ch.novusopus.claustrum.RETRY_DNS"
 
@@ -78,17 +84,27 @@ object Locker {
         }
     }
 
-    /** For receivers: keeps the broadcast alive until the lock state is settled. */
+    /**
+     * For receivers: keeps the broadcast alive until the lock state is
+     * settled, but not past [BROADCAST_BUDGET_MS]. Android's DNS check has no
+     * connect timeout and can outlast the 60 s a background broadcast gets;
+     * by then the restrictions are in place and a retry alarm is armed, so
+     * letting go of the broadcast early costs nothing.
+     */
     fun reconcileAsync(receiver: BroadcastReceiver, context: Context) {
         val pending = receiver.goAsync()
         val app = context.applicationContext
+        val finished = AtomicBoolean(false)
+        val finish = Runnable { if (finished.compareAndSet(false, true)) pending.finish() }
+        main.postDelayed(finish, BROADCAST_BUDGET_MS)
         worker.execute {
             try {
                 reconcile(app)
             } catch (e: RuntimeException) {
                 Log.e(TAG, "reconcile failed", e)
             } finally {
-                pending.finish()
+                main.removeCallbacks(finish)
+                finish.run()
             }
         }
     }
@@ -250,12 +266,22 @@ object Locker {
         val attempt = checkCode(context, input)
         if (attempt != Attempt.Correct) return Removal.Code(attempt)
         if (isDeviceOwner(context)) {
+            val dpm = dpm(context)
+            val admin = admin(context)
             try {
                 setRestrictions(context, locked = false, hardened = false)
                 @Suppress("DEPRECATION")
-                dpm(context).clearDeviceOwnerApp(context.packageName)
+                dpm.clearDeviceOwnerApp(context.packageName)
             } catch (e: RuntimeException) {
                 return Removal.Failed(e.message ?: e.javaClass.simpleName)
+            }
+            // The admin itself goes away a moment later, after our onDisabled
+            // has run; an uninstall before that is refused. Wait for it here,
+            // off the main thread where onDisabled runs.
+            var waitedMs = 0
+            while (dpm.isAdminActive(admin) && waitedMs < 5_000) {
+                Thread.sleep(100)
+                waitedMs += 100
             }
         }
         cancel(context, ACTION_RELOCK)
@@ -338,6 +364,9 @@ object Locker {
         DnsOutcome.ERROR
     }
 
+    // Lint only knows SCHEDULE_EXACT_ALARM; USE_EXACT_ALARM (declared) covers
+    // it, and canScheduleExactAlarms() guards the call anyway.
+    @SuppressLint("MissingPermission")
     private fun scheduleRelock(context: Context, inMs: Long) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val at = SystemClock.elapsedRealtime() + inMs
