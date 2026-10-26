@@ -2,15 +2,16 @@ plugins {
     id 'com.android.application'
 }
 
-// Release signing comes from keystore.properties (gitignored; Claustrum reuses
-// Cadence's release key — see keystore.properties.example). Without that file
-// release builds stay unsigned and debug builds are unaffected.
-def keystorePropertiesFile = rootProject.file("keystore.properties")
-def keystoreProperties = new Properties()
-def hasReleaseKey = keystorePropertiesFile.exists()
-if (hasReleaseKey) {
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-}
+// Release signing: Claustrum's own key, ~/keys/claustrum-release.keystore
+// (made once by ./new-key.sh). Its password is never stored anywhere: it is
+// on the code paper, ./release.sh asks for it and hands it to this one build
+// through CLAUSTRUM_KEYSTORE_PASSWORD. Without it, release builds stay
+// unsigned and debug builds are unaffected. release.sh also passes the
+// keystore's path (CLAUSTRUM_KEYSTORE), so both always agree on it.
+def releaseKeystore = new File(System.getenv('CLAUSTRUM_KEYSTORE')
+    ?: "${System.getProperty('user.home')}/keys/claustrum-release.keystore")
+def releasePassword = System.getenv('CLAUSTRUM_KEYSTORE_PASSWORD')
+def hasReleaseKey = releaseKeystore.exists() && releasePassword
 
 android {
     namespace = 'ch.novusopus.claustrum'
@@ -32,10 +33,10 @@ android {
     signingConfigs {
         if (hasReleaseKey) {
             release {
-                storeFile = file(keystoreProperties['storeFile'])
-                storePassword = keystoreProperties['storePassword']
-                keyAlias = keystoreProperties['keyAlias']
-                keyPassword = keystoreProperties['keyPassword']
+                storeFile = releaseKeystore
+                storePassword = releasePassword
+                keyAlias = 'claustrum'
+                keyPassword = releasePassword
             }
         }
     }

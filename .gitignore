@@ -10,9 +10,8 @@ captures/
 *.apk
 *.aab
 
-# Signing keys: NEVER commit these. Claustrum is signed with Cadence's release
-# key. Losing or changing it means the installed device-owner app can't be
-# updated — and a device owner can't simply be uninstalled and reinstalled.
+# Signing keys never belong in the repo. Claustrum's key lives in
+# ~/keys/claustrum-release.keystore; its password only on the code paper.
 *.keystore
 *.jks
 keystore.properties
