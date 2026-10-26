@@ -21,6 +21,14 @@ class Store(context: Context) {
         get() = prefs.getString(HOST, null)
         set(value) = edit { putString(HOST, value) }
 
+    /**
+     * The last host Android itself accepted (its DNS-over-TLS check passed).
+     * Only that host may be put back without the check, see Locker.putDns.
+     */
+    var verifiedHost: String?
+        get() = prefs.getString(VERIFIED_HOST, null)
+        set(value) = edit { putString(VERIFIED_HOST, value) }
+
     var codeHash: CodeHash?
         get() {
             val salt = prefs.getString(SALT, null) ?: return null
@@ -98,6 +106,7 @@ class Store(context: Context) {
 
     private companion object {
         const val HOST = "host"
+        const val VERIFIED_HOST = "host.verified"
         const val SALT = "code.salt"
         const val HASH = "code.hash"
         const val ITERATIONS = "code.iterations"

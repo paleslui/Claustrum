@@ -13,12 +13,25 @@ import android.os.Looper
 import android.os.SystemClock
 import android.os.UserManager
 import android.util.Log
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
-enum class DnsOutcome { OK, HOST_NOT_SERVING, FAILURE_SETTING, INVALID_HOST, NOT_DEVICE_OWNER, REFUSED, ERROR }
+enum class DnsOutcome {
+    OK,
+    /** Android's check failed, but a host it accepted before was put back directly. */
+    SET_UNCHECKED,
+    HOST_NOT_SERVING,
+    FAILURE_SETTING,
+    INVALID_HOST,
+    NOT_DEVICE_OWNER,
+    REFUSED,
+    ERROR,
+}
 
-/** What the screen shows. Read on the worker, since it asks device policy. */
+/** What the screen shows. Read off the main thread, since it asks device policy. */
 data class Status(
     val configured: Boolean,
     val deviceOwner: Boolean,
@@ -28,12 +41,12 @@ data class Status(
     val hardened: Boolean,
     val dnsMode: Int,
     val dnsHost: String?,
+    /** Private DNS really is in strict mode on [host] right now. */
+    val dnsIntact: Boolean,
     val restrictions: List<String>,
     val dnsOutcome: DnsOutcome?,
     val exactAlarms: Boolean,
-) {
-    val unlocked get() = unlockedForMs > 0
-}
+)
 
 sealed interface Attempt {
     data object Correct : Attempt
@@ -44,7 +57,7 @@ sealed interface Attempt {
 }
 
 /**
- * Everything that touches device policy and alarms. All of it runs on one
+ * Everything that touches device policy and alarms. All changes run on one
  * worker thread, one task at a time, so a relock alarm and a tap on
  * "Entsperren" can never interleave.
  */
@@ -62,42 +75,56 @@ object Locker {
 
     private const val TAG = "Claustrum"
     private const val BROADCAST_BUDGET_MS = 45_000L
+    private const val DNS_CHECK_BUDGET_MS = 20_000L
+    private const val WATCH_MS = AlarmManager.INTERVAL_FIFTEEN_MINUTES
 
     // Pending alarms survive an app update and fire at the new version, so
     // these actions and RelockReceiver's class name must stay as they are.
     const val ACTION_RELOCK = "ch.novusopus.claustrum.RELOCK"
     const val ACTION_RETRY_DNS = "ch.novusopus.claustrum.RETRY_DNS"
+    const val ACTION_CHECK = "ch.novusopus.claustrum.CHECK"
 
     private val worker = Executors.newSingleThreadExecutor()
+    // Status reads only, so the screen never waits behind a slow lock.
+    private val reader = Executors.newSingleThreadExecutor()
+    // Android's DNS check has no connect timeout; it runs here, and is waited for only so long.
+    private val prober = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
 
-    /** Runs [task] on the worker and hands its result to [then] on the main thread. */
-    fun <T> run(task: () -> T, then: (T) -> Unit) {
-        worker.execute {
-            val result = try {
-                task()
-            } catch (e: RuntimeException) {
-                Log.e(TAG, "worker task failed", e)
-                return@execute
-            }
+    /** Runs [task] on the worker and hands its result (or failure) to [then] on the main thread. */
+    fun <T> run(task: () -> T, then: (Result<T>) -> Unit) = submit(worker, task, then)
+
+    /** Like [run], for reads that must not queue behind a lock in progress. */
+    fun <T> peek(task: () -> T, then: (Result<T>) -> Unit) = submit(reader, task, then)
+
+    private fun <T> submit(executor: java.util.concurrent.Executor, task: () -> T, then: (Result<T>) -> Unit) {
+        executor.execute {
+            val result = runCatching(task)
+            result.exceptionOrNull()?.let { Log.e(TAG, "task failed", it) }
             main.post { then(result) }
         }
     }
 
     /**
      * For receivers: keeps the broadcast alive until the lock state is
-     * settled, but not past [BROADCAST_BUDGET_MS]. Android's DNS check has no
-     * connect timeout and can outlast the 60 s a background broadcast gets;
-     * by then the restrictions are in place and a retry alarm is armed, so
-     * letting go of the broadcast early costs nothing.
+     * settled, but not past [BROADCAST_BUDGET_MS] (a background broadcast
+     * gets 60 s). If the reconcile hasn't even started by then, it is queued
+     * behind something slow: a relock alarm a minute out makes sure it runs.
      */
     fun reconcileAsync(receiver: BroadcastReceiver, context: Context) {
         val pending = receiver.goAsync()
         val app = context.applicationContext
+        val started = AtomicBoolean(false)
         val finished = AtomicBoolean(false)
-        val finish = Runnable { if (finished.compareAndSet(false, true)) pending.finish() }
+        val finish = Runnable {
+            if (finished.compareAndSet(false, true)) {
+                if (!started.get()) scheduleRelock(app, 60_000)
+                pending.finish()
+            }
+        }
         main.postDelayed(finish, BROADCAST_BUDGET_MS)
         worker.execute {
+            started.set(true)
             try {
                 reconcile(app)
             } catch (e: RuntimeException) {
@@ -121,45 +148,54 @@ object Locker {
      * boot, after an update, from alarms and whenever the app opens.
      */
     fun reconcile(context: Context) {
+        keepBackupServiceOn(context)
         val store = Store(context)
         if (!store.isConfigured) return
         val left = unlockedForMs(context, store)
-        if (left > 0) scheduleRelock(context, left) else lock(context)
+        if (left > 0) {
+            anchorToThisBoot(context, store, left)
+            scheduleRelock(context, left)
+        } else {
+            lock(context)
+        }
     }
 
     fun lock(context: Context) {
         val store = Store(context)
         val host = store.host ?: return
-        store.unlockUntil = null
-        cancel(context, ACTION_RELOCK)
         if (!isDeviceOwner(context)) {
+            store.unlockUntil = null
+            cancel(context, ACTION_RELOCK)
             store.dnsOutcome = DnsOutcome.NOT_DEVICE_OWNER
             return
         }
         // Restrictions first: instant and offline, so the lock holds even if
         // the DNS step below is slow, fails, or the process dies during it.
-        setRestrictions(context, locked = true, hardened = store.hardened)
-        if (dnsIsSetTo(context, host)) {
-            dnsSucceeded(context, store)
-            return
+        // Only once they are back is the unlock window closed.
+        val restricted = setRestrictions(context, locked = true, hardened = store.hardened)
+        store.unlockUntil = null
+        cancel(context, ACTION_RELOCK)
+        watch(context)
+
+        val outcome = if (dnsIsSetTo(context, host)) {
+            // In effect already (e.g. set by hand before setup): as good as accepted.
+            if (store.verifiedHost != host) store.verifiedHost = host
+            DnsOutcome.OK
+        } else {
+            // Arm the retry first, so a process killed mid-way still gets another go.
+            scheduleDnsRetry(context, Backoff.dnsRetryMs(store.dnsFailures + 1))
+            putDns(context, store, host)
         }
-        // Changing the host needs the network and may block for a while. Arm
-        // the retry first, so a process killed mid-way still gets another go.
-        val attempt = store.dnsFailures + 1
-        scheduleDnsRetry(context, Backoff.dnsRetryMs(attempt))
-        val outcome = setDns(context, host)
         store.dnsOutcome = outcome
-        when (outcome) {
-            DnsOutcome.OK -> dnsSucceeded(context, store)
-            DnsOutcome.INVALID_HOST, DnsOutcome.NOT_DEVICE_OWNER -> {
-                // Retrying can't fix these; the screen says what's wrong.
-                cancel(context, ACTION_RETRY_DNS)
-                store.dnsFailures = 0
-            }
-            else -> {
-                store.dnsFailures = attempt
-                scheduleDnsRetry(context, Backoff.dnsRetryMs(attempt))
-            }
+        val dnsDone = outcome == DnsOutcome.OK || outcome == DnsOutcome.SET_UNCHECKED
+        // Retrying can't fix an invalid host; the screen says what's wrong.
+        if ((dnsDone || outcome == DnsOutcome.INVALID_HOST) && restricted) {
+            cancel(context, ACTION_RETRY_DNS)
+            store.dnsFailures = 0
+        } else {
+            val attempt = store.dnsFailures + 1
+            store.dnsFailures = attempt
+            scheduleDnsRetry(context, Backoff.dnsRetryMs(attempt))
         }
     }
 
@@ -220,13 +256,24 @@ object Locker {
         store.unlockUntil = Deadline.after(Now.read(context), UNLOCK_MS)
         scheduleRelock(context, UNLOCK_MS)
         cancel(context, ACTION_RETRY_DNS)
+        cancel(context, ACTION_CHECK)
         store.dnsFailures = 0
         if (isDeviceOwner(context)) setRestrictions(context, locked = false, hardened = false)
     }
 
-    /** Remaining unlock time in ms; 0 means locked. */
+    /** Remaining unlock time in ms; 0 means locked. Only reads. */
     fun unlockedForMs(context: Context, store: Store = Store(context)): Long =
         store.unlockUntil?.remaining(Now.read(context), UNLOCK_MS) ?: 0
+
+    /**
+     * After a reboot inside the window only the wall clock is left to go by.
+     * Move the rest of the window onto this boot's monotonic clock right
+     * away, so changing the time afterwards can't stretch it.
+     */
+    private fun anchorToThisBoot(context: Context, store: Store, left: Long) {
+        val now = Now.read(context)
+        if (store.unlockUntil?.bootCount != now.bootCount) store.unlockUntil = Deadline.after(now, left)
+    }
 
     /** Settings may only change inside the unlock window; this guards each change. */
     fun whileUnlocked(context: Context, change: (Store) -> Unit): Boolean {
@@ -246,6 +293,7 @@ object Locker {
         val outcome = if (isDeviceOwner(context)) setDns(context, host) else DnsOutcome.OK
         if (outcome == DnsOutcome.OK) {
             store.host = host
+            store.verifiedHost = host
             store.dnsOutcome = DnsOutcome.OK
         }
         return outcome
@@ -268,8 +316,8 @@ object Locker {
         if (isDeviceOwner(context)) {
             val dpm = dpm(context)
             val admin = admin(context)
+            setRestrictions(context, locked = false, hardened = false)
             try {
-                setRestrictions(context, locked = false, hardened = false)
                 @Suppress("DEPRECATION")
                 dpm.clearDeviceOwnerApp(context.packageName)
             } catch (e: RuntimeException) {
@@ -286,6 +334,7 @@ object Locker {
         }
         cancel(context, ACTION_RELOCK)
         cancel(context, ACTION_RETRY_DNS)
+        cancel(context, ACTION_CHECK)
         Store(context).clear()
         return Removal.Removed
     }
@@ -301,32 +350,38 @@ object Locker {
         } else {
             emptyList()
         }
+        val host = store.host
         return Status(
             configured = store.isConfigured,
             deviceOwner = owner,
-            host = store.host,
+            host = host,
             unlockedForMs = unlockedForMs(context, store),
             waitMs = store.nextAttempt?.remaining(Now.read(context), Backoff.MAX_MS) ?: 0,
             hardened = store.hardened,
             dnsMode = if (owner) dpm.getGlobalPrivateDnsMode(admin) else DevicePolicyManager.PRIVATE_DNS_MODE_UNKNOWN,
             dnsHost = if (owner) dpm.getGlobalPrivateDnsHost(admin) else null,
+            dnsIntact = owner && host != null && dnsIsSetTo(context, host),
             restrictions = active,
             dnsOutcome = store.dnsOutcome,
             exactAlarms = context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(),
         )
     }
 
-    private fun setRestrictions(context: Context, locked: Boolean, hardened: Boolean) {
+    /** Each restriction on its own, so one refusal doesn't skip the rest. True if all went through. */
+    private fun setRestrictions(context: Context, locked: Boolean, hardened: Boolean): Boolean {
         val dpm = dpm(context)
         val admin = admin(context)
-        for (restriction in BASE_RESTRICTIONS) {
-            if (locked) dpm.addUserRestriction(admin, restriction) else dpm.clearUserRestriction(admin, restriction)
+        var ok = true
+        for (restriction in BASE_RESTRICTIONS + HARDENED_RESTRICTION) {
+            val on = locked && (restriction != HARDENED_RESTRICTION || hardened)
+            try {
+                if (on) dpm.addUserRestriction(admin, restriction) else dpm.clearUserRestriction(admin, restriction)
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "user restriction $restriction failed", e)
+                ok = false
+            }
         }
-        if (locked && hardened) {
-            dpm.addUserRestriction(admin, HARDENED_RESTRICTION)
-        } else {
-            dpm.clearUserRestriction(admin, HARDENED_RESTRICTION)
-        }
+        return ok
     }
 
     private fun dnsIsSetTo(context: Context, host: String): Boolean {
@@ -336,18 +391,49 @@ object Locker {
             host.equals(dpm.getGlobalPrivateDnsHost(admin), ignoreCase = true)
     }
 
-    private fun dnsSucceeded(context: Context, store: Store) {
-        cancel(context, ACTION_RETRY_DNS)
-        store.dnsFailures = 0
-        store.dnsOutcome = DnsOutcome.OK
+    /**
+     * The relock's DNS step. The documented way first. If that fails and
+     * [host] is one Android accepted before, write the two settings directly:
+     * a device owner may (they are on setGlobalSetting's allowlist), and that
+     * path has neither the in-process reachability check nor the "all users
+     * affiliated" check. So the host comes back even if Claustrum is offline
+     * or has lost its network permission, if the Private DNS server chosen
+     * while unlocked can't resolve NextDNS, or if a user was added meanwhile.
+     */
+    private fun putDns(context: Context, store: Store, host: String): DnsOutcome {
+        val outcome = setDns(context, host)
+        if (outcome == DnsOutcome.OK) {
+            store.verifiedHost = host
+            return outcome
+        }
+        val retryable = outcome != DnsOutcome.INVALID_HOST && outcome != DnsOutcome.NOT_DEVICE_OWNER
+        if (retryable && host == store.verifiedHost && writeDnsDirectly(context, host)) return DnsOutcome.SET_UNCHECKED
+        return outcome
     }
 
     /**
-     * Blocking: Android first checks, from this process, that [host] answers
-     * DNS over TLS on port 853. NO_ERROR isn't proof (the system ignores a
-     * refused settings write), so the result is read back.
+     * Android first checks, from this process, that [host] answers DNS over
+     * TLS on port 853. That check has no connect timeout, so it is given
+     * [DNS_CHECK_BUDGET_MS]; if it hangs longer it counts as not serving and
+     * is left to finish on its own (it can only ever set this same host).
      */
-    private fun setDns(context: Context, host: String): DnsOutcome = try {
+    private fun setDns(context: Context, host: String): DnsOutcome {
+        val call = prober.submit<DnsOutcome> { callSetDns(context, host) }
+        return try {
+            call.get(DNS_CHECK_BUDGET_MS, TimeUnit.MILLISECONDS)
+        } catch (e: TimeoutException) {
+            DnsOutcome.HOST_NOT_SERVING
+        } catch (e: ExecutionException) {
+            Log.e(TAG, "DNS check failed", e.cause)
+            DnsOutcome.ERROR
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            DnsOutcome.ERROR
+        }
+    }
+
+    /** NO_ERROR isn't proof (the system ignores a refused settings write), so the result is read back. */
+    private fun callSetDns(context: Context, host: String): DnsOutcome = try {
         when (dpm(context).setGlobalPrivateDnsModeSpecifiedHost(admin(context), host)) {
             DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR ->
                 if (dnsIsSetTo(context, host)) DnsOutcome.OK else DnsOutcome.FAILURE_SETTING
@@ -362,6 +448,34 @@ object Locker {
     } catch (e: RuntimeException) {
         Log.e(TAG, "setGlobalPrivateDnsModeSpecifiedHost failed", e)
         DnsOutcome.ERROR
+    }
+
+    // Settings.Global.PRIVATE_DNS_SPECIFIER / PRIVATE_DNS_MODE are @hide; these are their values.
+    private fun writeDnsDirectly(context: Context, host: String): Boolean = try {
+        val dpm = dpm(context)
+        val admin = admin(context)
+        dpm.setGlobalSetting(admin, "private_dns_specifier", host)
+        dpm.setGlobalSetting(admin, "private_dns_mode", "hostname")
+        dnsIsSetTo(context, host)
+    } catch (e: RuntimeException) {
+        Log.e(TAG, "direct Private DNS write failed", e)
+        false
+    }
+
+    /**
+     * Becoming device owner makes Android switch the phone's backup service
+     * (Seedvault) off. Claustrum restricts nothing beyond its list, so it
+     * turns it back on; its own data stays out of backups regardless.
+     */
+    private fun keepBackupServiceOn(context: Context) {
+        if (!isDeviceOwner(context)) return
+        try {
+            val dpm = dpm(context)
+            val admin = admin(context)
+            if (!dpm.isBackupServiceEnabled(admin)) dpm.setBackupServiceEnabled(admin, true)
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "re-enabling the backup service failed", e)
+        }
     }
 
     // Lint only knows SCHEDULE_EXACT_ALARM; USE_EXACT_ALARM (declared) covers
@@ -384,6 +498,21 @@ object Locker {
             AlarmManager.ELAPSED_REALTIME_WAKEUP,
             SystemClock.elapsedRealtime() + inMs,
             pending(context, ACTION_RETRY_DNS),
+        )
+    }
+
+    /**
+     * While locked, a look every 15 minutes or so, only when the phone is
+     * awake anyway (no wakeups). It catches what Android doesn't block: a
+     * Private DNS dialog opened while unlocked can still be saved after the
+     * relock, since Settings checks the restriction only when it opens.
+     */
+    private fun watch(context: Context) {
+        context.getSystemService(AlarmManager::class.java).setInexactRepeating(
+            AlarmManager.ELAPSED_REALTIME,
+            SystemClock.elapsedRealtime() + WATCH_MS,
+            WATCH_MS,
+            pending(context, ACTION_CHECK),
         )
     }
 

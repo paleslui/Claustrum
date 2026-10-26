@@ -37,6 +37,19 @@ class TimingTest {
     }
 
     @Test
+    fun reanchoringAfterRebootStopsLaterClockChanges() {
+        val deadline = Deadline.after(start, window)
+        val rebooted = Now(wallMs = start.wallMs + 5 * minute, elapsedMs = 30_000, bootCount = 8)
+        val left = deadline.remaining(rebooted, window)
+        // What Locker.reconcile does on the first look after a reboot:
+        val anchored = Deadline.after(rebooted, left)
+        // Three minutes later the clock is set back by five.
+        val clockSetBack = rebooted.copy(wallMs = rebooted.wallMs - 2 * minute, elapsedMs = rebooted.elapsedMs + 3 * minute)
+        assertEquals(12 * minute, anchored.remaining(clockSetBack, window))
+        assertEquals(17 * minute, deadline.remaining(clockSetBack, window)) // what it was without anchoring
+    }
+
+    @Test
     fun unknownBootCountFallsBackToWallClock() {
         val deadline = Deadline.after(start.copy(bootCount = -1), window)
         val now = start.copy(bootCount = -1).later(5 * minute)
