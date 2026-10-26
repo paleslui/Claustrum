@@ -116,7 +116,7 @@ Each starts unlocked and ends with "Jetzt wieder sperren" (or the 20-minute relo
       `nope.invalid`). Relock: the NextDNS host is back.
 - [ ] **Open dialog:** open Settings › Private DNS and leave the dialog open until
       the 20-minute relock has happened. Then choose Off and save; the dialog may
-      allow it. Within about 15 minutes of phone use, or as soon as you open
+      allow it. Within about 20 minutes of phone use, or as soon as you open
       Claustrum, the NextDNS host is back.
 
 ## 7. Reboot keeps the lock

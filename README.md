@@ -44,7 +44,7 @@ sperren" relocks right away.
 
 The lock is re-applied after every reboot, after an app update, and whenever
 Claustrum is opened, unless you're inside an unlock window. While locked,
-Claustrum also checks about every 15 minutes, whenever the phone is awake
+Claustrum also checks every 15 to 20 minutes, whenever the phone is awake
 anyway, and puts the host back if it has drifted. A Settings dialog opened while
 unlocked could otherwise still save "Off" after the relock.
 

@@ -76,7 +76,8 @@ object Locker {
     private const val TAG = "Claustrum"
     private const val BROADCAST_BUDGET_MS = 45_000L
     private const val DNS_CHECK_BUDGET_MS = 20_000L
-    private const val WATCH_MS = AlarmManager.INTERVAL_FIFTEEN_MINUTES
+    private const val WATCH_MS = 15 * 60_000L
+    private const val WATCH_WINDOW_MS = 5 * 60_000L
 
     // Pending alarms survive an app update and fire at the new version, so
     // these actions and RelockReceiver's class name must stay as they are.
@@ -290,10 +291,12 @@ object Locker {
     fun changeHost(context: Context, host: String): DnsOutcome? {
         val store = Store(context)
         if (unlockedForMs(context, store) <= 0) return null
-        val outcome = if (isDeviceOwner(context)) setDns(context, host) else DnsOutcome.OK
+        val owner = isDeviceOwner(context)
+        val outcome = if (owner) setDns(context, host) else DnsOutcome.OK
         if (outcome == DnsOutcome.OK) {
             store.host = host
-            store.verifiedHost = host
+            // Only a host that passed Android's check may later be put back without it.
+            if (owner) store.verifiedHost = host
             store.dnsOutcome = DnsOutcome.OK
         }
         return outcome
@@ -414,14 +417,23 @@ object Locker {
     /**
      * Android first checks, from this process, that [host] answers DNS over
      * TLS on port 853. That check has no connect timeout, so it is given
-     * [DNS_CHECK_BUDGET_MS]; if it hangs longer it counts as not serving and
-     * is left to finish on its own (it can only ever set this same host).
+     * [DNS_CHECK_BUDGET_MS]; if it hangs longer it counts as not serving.
+     * Blocking socket calls can't be interrupted, so the abandoned call may
+     * still set its host minutes later: when it finishes, a reconcile on the
+     * worker puts the stored state back in place.
      */
     private fun setDns(context: Context, host: String): DnsOutcome {
-        val call = prober.submit<DnsOutcome> { callSetDns(context, host) }
+        val abandoned = AtomicBoolean(false)
+        val settleLateResult = { worker.execute { runCatching { reconcile(context) } } }
+        val call = prober.submit<DnsOutcome> {
+            callSetDns(context, host).also { if (abandoned.get()) settleLateResult() }
+        }
         return try {
             call.get(DNS_CHECK_BUDGET_MS, TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {
+            abandoned.set(true)
+            // It may have finished between the timeout and the line above.
+            if (call.isDone) settleLateResult()
             DnsOutcome.HOST_NOT_SERVING
         } catch (e: ExecutionException) {
             Log.e(TAG, "DNS check failed", e.cause)
@@ -502,16 +514,17 @@ object Locker {
     }
 
     /**
-     * While locked, a look every 15 minutes or so, only when the phone is
+     * While locked, a look every 15 to 20 minutes, only when the phone is
      * awake anyway (no wakeups). It catches what Android doesn't block: a
      * Private DNS dialog opened while unlocked can still be saved after the
      * relock, since Settings checks the restriction only when it opens.
+     * One-shot: the reconcile it triggers ends in lock(), which re-arms it.
      */
     private fun watch(context: Context) {
-        context.getSystemService(AlarmManager::class.java).setInexactRepeating(
+        context.getSystemService(AlarmManager::class.java).setWindow(
             AlarmManager.ELAPSED_REALTIME,
             SystemClock.elapsedRealtime() + WATCH_MS,
-            WATCH_MS,
+            WATCH_WINDOW_MS,
             pending(context, ACTION_CHECK),
         )
     }

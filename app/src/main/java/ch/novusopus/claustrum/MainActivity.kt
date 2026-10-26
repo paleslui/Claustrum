@@ -5,6 +5,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
@@ -45,6 +46,7 @@ class MainActivity : Activity() {
     private var statusReadAt = 0L
     private var busy = false
     private var renderedUnlocked = false
+    private var appliedConfig = Configuration()
     private var unlockNote: String? = null
     private var removeNote: String? = null
 
@@ -83,6 +85,8 @@ class MainActivity : Activity() {
     private lateinit var hostInput: EditText
     private lateinit var hostMessage: TextView
     private lateinit var hostSave: Button
+    private lateinit var relockButton: Button
+    private lateinit var regenerateButton: Button
     private lateinit var regenerateMessage: TextView
     private lateinit var hardenedSwitch: Switch
     private lateinit var removePanel: View
@@ -101,11 +105,9 @@ class MainActivity : Activity() {
         }
     }
 
+    // If the window has just closed, the change is refused and the locked screen says enough.
     private val onHardenedChanged = CompoundButton.OnCheckedChangeListener { _, checked ->
-        work({ Locker.whileUnlocked(app) { it.hardened = checked } to Locker.status(app) }) { (ok, s) ->
-            if (!ok) regenerateMessage.note(getString(R.string.window_expired))
-            show(s)
-        }
+        work({ Locker.whileUnlocked(app) { it.hardened = checked }; Locker.status(app) }) { show(it) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,6 +115,7 @@ class MainActivity : Activity() {
         // No screenshots, no screen recording, blank in Recents: the code is shown here.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContentView(R.layout.activity_main)
+        appliedConfig = Configuration(resources.configuration)
         bindViews()
         fitIntoInsets()
 
@@ -125,12 +128,12 @@ class MainActivity : Activity() {
         codeCancel.setOnClickListener { onCodeCancelled() }
         confirmOk.setOnClickListener { onCodeConfirmed() }
         confirmBack.setOnClickListener { go(Screen.CODE_SHOW) }
-        applyAgain.setOnClickListener { refresh(reconcile = true) }
+        applyAgain.setOnClickListener { onApplyAgain() }
         unlockButton.setOnClickListener { onUnlock() }
-        findViewById<Button>(R.id.relockButton).setOnClickListener { onRelock() }
+        relockButton.setOnClickListener { onRelock() }
         hostSave.setOnClickListener { onHostChange() }
         onKeyboardAction(hostInput) { onHostChange() }
-        findViewById<Button>(R.id.regenerateButton).setOnClickListener { onRegenerate() }
+        regenerateButton.setOnClickListener { onRegenerate() }
         hardenedSwitch.setOnCheckedChangeListener(onHardenedChanged)
         findViewById<Button>(R.id.removeStart).setOnClickListener {
             removePanel.visibility = if (removePanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -153,33 +156,45 @@ class MainActivity : Activity() {
 
     /**
      * The manifest keeps rotation and the like from recreating the activity,
-     * because a freshly generated code lives only here. Theme and font-size
-     * changes still need new views: recreate, except in the middle of the code steps.
+     * because a freshly generated code (and anything half typed) lives only
+     * here. Theme, font size, density and language still need new views:
+     * recreate for those, except in the middle of the code steps.
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (screen != Screen.CODE_SHOW && screen != Screen.CODE_CONFIRM) recreate()
+        val changed = appliedConfig.diff(newConfig)
+        val needsNewViews = ActivityInfo.CONFIG_UI_MODE or ActivityInfo.CONFIG_FONT_SCALE or
+            ActivityInfo.CONFIG_DENSITY or ActivityInfo.CONFIG_LOCALE or ActivityInfo.CONFIG_LAYOUT_DIRECTION
+        if ((changed and needsNewViews) == 0) return
+        if (screen == Screen.CODE_SHOW || screen == Screen.CODE_CONFIRM) return
+        appliedConfig = Configuration(newConfig)
+        recreate()
     }
 
-    /** Runs [task] on Locker's worker; if it fails, the screen recovers instead of staying busy. */
-    private fun <T> work(task: () -> T, then: (T) -> Unit) {
+    /**
+     * Runs [task] on Locker's worker. If it fails, the screen recovers
+     * instead of staying busy: [onError] resets the caller's notes, and the
+     * status is read again once (not again if that fails too).
+     */
+    private fun <T> work(task: () -> T, onError: () -> Unit = {}, retry: Boolean = true, then: (T) -> Unit) {
         Locker.run(task) { result ->
             result.onSuccess(then).onFailure {
                 setBusy(false)
+                onError()
                 Toast.makeText(this, R.string.unexpected_error, Toast.LENGTH_LONG).show()
-                refresh()
+                if (retry) refresh(retry = false)
             }
         }
     }
 
-    private fun refresh(reconcile: Boolean = false) {
+    private fun refresh(reconcile: Boolean = false, retry: Boolean = true) {
         // On a fresh screen, show what's stored right away; a reconcile may
         // have to wait for Android's DNS check.
         if (status == null) Locker.peek({ Locker.status(app) }) { result -> result.onSuccess { if (status == null) show(it) } }
         work({
             if (reconcile) runCatching { Locker.reconcile(app) }
             Locker.status(app)
-        }) { show(it) }
+        }, retry = retry) { show(it) }
     }
 
     private fun show(s: Status) {
@@ -269,6 +284,9 @@ class MainActivity : Activity() {
         problem.note(dnsProblem)
         applyAgain.visibility = visibleIf(dnsProblem != null)
         applyAgain.isEnabled = !busy
+        relockButton.isEnabled = !busy
+        regenerateButton.isEnabled = !busy
+        hardenedSwitch.isEnabled = !busy
 
         lockedPanel.visibility = visibleIf(!unlocked)
         unlockedPanel.visibility = visibleIf(unlocked)
@@ -332,7 +350,7 @@ class MainActivity : Activity() {
         work({
             val saved = if (host != null) Locker.setUp(app, host, code) else Locker.replaceCode(app, code)
             saved to Locker.status(app)
-        }) { (saved, s) ->
+        }, onError = { confirmMessage.note(null) }) { (saved, s) ->
             setBusy(false)
             newCode = null
             newHost = null
@@ -353,11 +371,22 @@ class MainActivity : Activity() {
         val input = unlockInput.text.toString()
         unlockNote = getString(R.string.checking)
         setBusy(true)
-        work({ Locker.unlockWithCode(app, input) to Locker.status(app) }) { (attempt, s) ->
+        work({ Locker.unlockWithCode(app, input) to Locker.status(app) }, onError = { unlockNote = null }) { (attempt, s) ->
             setBusy(false)
             unlockNote = attemptNote(attempt)
             if (attempt == Attempt.Correct) unlockInput.text.clear()
             show(s)
+        }
+    }
+
+    private fun onApplyAgain() {
+        setBusy(true)
+        work({
+            Locker.reconcile(app)
+            Locker.status(app)
+        }) {
+            setBusy(false)
+            show(it)
         }
     }
 
@@ -380,15 +409,17 @@ class MainActivity : Activity() {
         }
         hostMessage.note(getString(R.string.host_saving))
         setBusy(true)
-        work({ Locker.changeHost(app, host) to Locker.status(app) }) { (outcome, s) ->
+        work({ Locker.changeHost(app, host) to Locker.status(app) }, onError = { hostMessage.note(null) }) { (outcome, s) ->
             setBusy(false)
-            hostMessage.note(
-                when (outcome) {
-                    null -> getString(R.string.window_expired)
-                    DnsOutcome.OK -> getString(R.string.host_saved)
-                    else -> getString(R.string.host_not_saved, reason(outcome, host), s.host)
+            when {
+                // The window closed meanwhile; the settings panel is gone, so say it on the locked screen.
+                s.unlockedForMs <= 0 -> {
+                    hostMessage.note(null)
+                    if (outcome == null) unlockNote = getString(R.string.window_expired)
                 }
-            )
+                outcome == DnsOutcome.OK -> hostMessage.note(getString(R.string.host_saved))
+                outcome != null -> hostMessage.note(getString(R.string.host_not_saved, reason(outcome, host), s.host))
+            }
             show(s)
         }
     }
@@ -404,7 +435,7 @@ class MainActivity : Activity() {
         val input = removeInput.text.toString()
         removeNote = getString(R.string.removing)
         setBusy(true)
-        work({ Locker.removeWithCode(app, input) to Locker.status(app) }) { (result, s) ->
+        work({ Locker.removeWithCode(app, input) to Locker.status(app) }, onError = { removeNote = null }) { (result, s) ->
             setBusy(false)
             removeNote = when (result) {
                 Locker.Removal.Removed -> null
@@ -559,6 +590,8 @@ class MainActivity : Activity() {
         hostInput = findViewById(R.id.hostInput)
         hostMessage = findViewById(R.id.hostMessage)
         hostSave = findViewById(R.id.hostSave)
+        relockButton = findViewById(R.id.relockButton)
+        regenerateButton = findViewById(R.id.regenerateButton)
         regenerateMessage = findViewById(R.id.regenerateMessage)
         hardenedSwitch = findViewById(R.id.hardenedSwitch)
         removePanel = findViewById(R.id.removePanel)
