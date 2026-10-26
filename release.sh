@@ -14,9 +14,10 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 
 # Every release gets a higher versionCode, so it installs over the last one.
 GRADLE=app/build.gradle
-current=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p' "$GRADLE")
+current=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=?[[:space:]]*([0-9]+).*/\1/p' "$GRADLE")
+[ -n "$current" ] || { echo "versionCode nicht gefunden in $GRADLE" >&2; exit 1; }
 next=$((current + 1))
-sed -i '' -E "s/^([[:space:]]*versionCode[[:space:]]+)[0-9]+/\1$next/" "$GRADLE"
+sed -i '' -E "s/^([[:space:]]*versionCode[[:space:]]*=?[[:space:]]*)[0-9]+/\1$next/" "$GRADLE"
 echo "versionCode $current -> $next"
 
 ./gradlew -q assembleRelease
