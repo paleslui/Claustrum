@@ -143,7 +143,7 @@ also builds the first signed release. It refuses to overwrite an existing key.
 
 The certificate's SHA-256 digest, printed by every `./release.sh`:
 
-    CERT_DIGEST_PLACEHOLDER
+    1efb2672c20e569705005d47350f86b3df69e87e8259a0ec5810c055f32b71a8
 
 ## Set up a device (provisioning)
 
