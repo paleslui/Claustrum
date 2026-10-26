@@ -316,10 +316,15 @@ object Locker {
         store.dnsOutcome = DnsOutcome.OK
     }
 
-    /** Blocking: Android first checks, from this process, that [host] answers DNS over TLS on port 853. */
+    /**
+     * Blocking: Android first checks, from this process, that [host] answers
+     * DNS over TLS on port 853. NO_ERROR isn't proof (the system ignores a
+     * refused settings write), so the result is read back.
+     */
     private fun setDns(context: Context, host: String): DnsOutcome = try {
         when (dpm(context).setGlobalPrivateDnsModeSpecifiedHost(admin(context), host)) {
-            DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR -> DnsOutcome.OK
+            DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR ->
+                if (dnsIsSetTo(context, host)) DnsOutcome.OK else DnsOutcome.FAILURE_SETTING
             DevicePolicyManager.PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING -> DnsOutcome.HOST_NOT_SERVING
             DevicePolicyManager.PRIVATE_DNS_SET_ERROR_FAILURE_SETTING -> DnsOutcome.FAILURE_SETTING
             else -> DnsOutcome.ERROR
