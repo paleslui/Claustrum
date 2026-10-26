@@ -78,7 +78,11 @@ test.nextdns.io isn't enough, because a mistyped profile ID also says "ok":
 
 - [ ] Type the right code, in lower case with spaces or dashes. You see
       **Entsperrt — noch 19:5x**.
-- [ ] "Aktive Sperren: keine". The Private DNS screen can be changed now.
+- [ ] "Aktive Sperren: abgesicherter Modus, Nutzer hinzufügen". The Private DNS
+      screen can be changed now.
+- [ ] Still blocked while unlocked: the power menu offers no "Reboot to safe
+      mode", and Settings › System › Multiple users can't add a user or guest.
+- [ ] `adb devices` still works (hardened mode is off).
 - [ ] Settings are visible: hostname, "Neuen Code erzeugen", "Gehärteter Modus",
       "Claustrum entfernen …".
 
@@ -132,9 +136,10 @@ Each starts unlocked and ends with "Jetzt wieder sperren" (or the 20-minute relo
 
 ## 8. Update in place
 
-- [ ] Unlock, then `./release.sh` on the Mac and
+- [ ] Unlock, then `./release.sh` on the Mac (it asks for the key password from
+      the paper; a wrong one is refused before anything changes) and
       `adb install -r ~/Desktop/claustrum-release.apk`. It installs without a
-      signature error.
+      signature error, and the printed certificate digest matches the README.
 - [ ] Claustrum is still unlocked with the remaining time, and relocks on time.
 
 ## 9. Remove works cleanly

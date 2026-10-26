@@ -17,13 +17,13 @@ the [test checklist](TESTING.md) passes.
 
 **Locked** (the normal state):
 
-| Applied | Effect |
-|---|---|
-| Private DNS = `<id>.dns.nextdns.io` (strict mode) | All system DNS goes to your NextDNS profile, which blocks YouTube |
-| `DISALLOW_CONFIG_PRIVATE_DNS` | Settings › Network › Private DNS is greyed out |
-| `DISALLOW_SAFE_BOOT` | No "Reboot to safe mode" |
-| `DISALLOW_ADD_USER` | No new users or guests (a fresh user wouldn't be locked) |
-| `DISALLOW_DEBUGGING_FEATURES` | **Hardened mode only:** ADB / USB debugging off |
+| Applied | Effect | While unlocked |
+|---|---|---|
+| Private DNS = `<id>.dns.nextdns.io` (strict mode) | All system DNS goes to your NextDNS profile, which blocks YouTube | left as it is |
+| `DISALLOW_CONFIG_PRIVATE_DNS` | Settings › Network › Private DNS is greyed out | lifted |
+| `DISALLOW_SAFE_BOOT` | No "Reboot to safe mode" | **stays** |
+| `DISALLOW_ADD_USER` | No new users or guests (a fresh user wouldn't be locked) | **stays** |
+| `DISALLOW_DEBUGGING_FEATURES` | **Hardened mode only:** ADB / USB debugging off | lifted |
 
 **Not touched, deliberately:**
 - **VPNs.** Proton VPN keeps working. Android applies Private DNS in strict mode
@@ -37,10 +37,13 @@ the [test checklist](TESTING.md) passes.
   GrapheneOS) off when an app becomes device owner. Claustrum turns it straight
   back on. Claustrum's own data is still never backed up.
 
-**Unlocking** with the code clears exactly the restrictions above and leaves
-the DNS setting as it is, for **20 minutes**. Then an exact alarm relocks. That
-also puts the NextDNS host back if it was changed while unlocked. "Jetzt wieder
-sperren" relocks right away.
+**Unlocking** with the code lifts only the Private DNS lock, plus the ADB block
+in hardened mode so that updates over ADB work. It leaves the DNS setting as it
+is, for **20 minutes**. Safe mode and adding users stay blocked even then:
+safe mode would keep Claustrum from running, so nothing would relock, and a new
+user would outlive the window. Only **Remove** lifts those two. After the 20
+minutes an exact alarm relocks, which also puts the NextDNS host back if it was
+changed while unlocked. "Jetzt wieder sperren" relocks right away.
 
 The lock is re-applied after every reboot, after an app update, and whenever
 Claustrum is opened, unless you're inside an unlock window. While locked,
@@ -57,9 +60,8 @@ monotonic clock again.
 `setGlobalPrivateDnsModeSpecifiedHost`, which checks that the host answers DNS
 over TLS. If that check can't run, Claustrum writes the setting directly, but
 only for a host Android has accepted before. That covers being offline, the
-Network permission revoked, a Private DNS server set while unlocked that can't
-resolve NextDNS, or a user added during the window, which makes the documented
-call fail. A device owner may write these two settings (`private_dns_mode`,
+Network permission revoked, or a Private DNS server set while unlocked that can't
+resolve NextDNS. A device owner may write these two settings (`private_dns_mode`,
 `private_dns_specifier`), and the restriction doesn't block it. The screen then
 notes that the check was skipped.
 
@@ -97,21 +99,51 @@ macOS, no npm. The scripts use Android Studio's bundled JDK unless `JAVA_HOME`
 is set.
 
 ```bash
-./release.sh   # bumps versionCode, signed APK -> ~/Desktop/claustrum-release.apk
+./release.sh   # asks for the key password, bumps versionCode, signed APK -> ~/Desktop/claustrum-release.apk
 ./debug.sh     # debug APK -> ~/Desktop/claustrum-debug.apk
 
 # tests and lint
 JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew testDebugUnitTest lintDebug
 ```
 
-- Release builds are signed with **Cadence's release key**: `keystore.properties`
-  (gitignored) points at it. See `keystore.properties.example`. Always use the
-  same key, or the installed device owner can't be updated.
+- Release builds are signed with **Claustrum's own key**; see
+  [Release key](#release-key).
 - The debug build installs as a **separate app** (`ch.novusopus.claustrum.debug`).
   You can try it on any phone without touching the provisioned release build. It
   isn't device owner, so it can't lock anything.
 - Toolchain: AGP 9.4.1 (built-in Kotlin), Gradle 9.8.2, compileSdk/targetSdk 37,
   minSdk 33, no AndroidX.
+
+## Release key
+
+Claustrum has its own signing key, `~/keys/claustrum-release.keystore`
+(RSA 4096, valid for 100 years). Its password is 32 characters from the same
+alphabet as the unlock code and exists **only on the code paper**. It isn't in
+any file, environment file or the keychain. `./release.sh` asks for it on every
+build (case, spaces and dashes don't matter), checks it against the key before
+changing anything, and passes it to that one build in memory. No Gradle or
+Kotlin daemon stays behind holding it.
+
+- **Back up the keystore file** like any other file (Time Machine is fine).
+  Without the password it's useless.
+- **Lose the password** (or the file) and the installed app can't be updated
+  any more, because Android only accepts updates signed with the same key. The
+  way back:
+  1. In the app, **Remove** Claustrum (needs the unlock code).
+  2. Delete the old keystore, then `./new-key.sh --build`.
+  3. Provision again.
+
+  If the code is lost too, only a factory reset remains.
+- A new key, for the same reason, means Remove + provisioning again. It never
+  installs over a build signed with the old key.
+
+`./new-key.sh` creates the key. It generates the password, shows it **once**
+(in the terminal, or in a dialog if there's no terminal), and with `--build`
+also builds the first signed release. It refuses to overwrite an existing key.
+
+The certificate's SHA-256 digest, printed by every `./release.sh`:
+
+    CERT_DIGEST_PLACEHOLDER
 
 ## Set up a device (provisioning)
 
@@ -157,11 +189,11 @@ off on purpose), so the new phone gets a new code.
 ## Update
 
 The update must be signed with the same key and have a higher `versionCode`.
-`./release.sh` takes care of both.
+`./release.sh` takes care of both; it asks for the key password from the paper.
 
-1. In Claustrum, **unlock** with the code. That lifts all restrictions,
-   including the ADB block in hardened mode. In hardened mode, then switch USB
-   debugging back on under Developer options. Turning the restriction off doesn't
+1. In Claustrum, **unlock** with the code. That lifts the Private DNS lock and,
+   in hardened mode, the ADB block. In hardened mode, then switch USB debugging
+   back on under Developer options; turning the restriction off doesn't
    re-enable it.
 2. `adb install -r ~/Desktop/claustrum-release.apk`
 3. The update keeps the unlock window running and relocks at its end. Or tap
@@ -193,7 +225,8 @@ options are unavailable until you unlock. After unlocking, switch USB debugging
 (and possibly Developer options) back on by hand.
 
 Hardened mode removes **ADB** only. An APK signed with the release key can still
-be installed by tapping it, locked or not (see [Limits](#limits)).
+be installed by tapping it, locked or not. That needs the key password, which is
+on the same paper as the code.
 
 ## Proton VPN
 
@@ -218,22 +251,14 @@ It's friction, not a vault. Things Claustrum can't stop:
   profile blocks. Anyone logged in at my.nextdns.io can unblock YouTube in
   seconds. Make the NextDNS account password random, write it on the code paper,
   and sign out every session (phone and Mac).
-- **The release key.** It's Cadence's key, kept on the Mac. A modified Claustrum
-  signed with it installs over the real one by tapping the APK, even locked and
-  in hardened mode. The key, not hardened mode, is the real gate.
+- **The release key**, for whoever has the paper. A modified Claustrum signed
+  with it installs over the real one by tapping the APK, even locked and in
+  hardened mode. Its password is on the code paper, so this is no shortcut
+  around the code.
 - **Anything that resolves names elsewhere:** a browser's own DNS-over-HTTPS with
   a custom provider (Chrome/Firefox "Secure DNS"; leave it on automatic/off), Tor,
   browser-built-in VPNs or proxies, a manual Wi-Fi proxy. NextDNS's Privacy ›
   *Block bypass methods* covers some of these, but it may also block VPN
   services, so test it alongside Proton first.
-- **Inside an unlock window**, the spec clears all of Claustrum's restrictions,
-  so two things become possible:
-  - **Safe mode.** Rebooting into safe mode keeps Claustrum from running, so
-    nothing relocks until the next normal boot.
-  - **Users.** A user or guest added during the window keeps existing after
-    the relock. Claustrum still puts the DNS host back (directly, see above).
-
-  Both need the code first. Keeping safe mode and adding users blocked during
-  the window would close this; that's a decision for the spec.
 - **A factory reset**, which is the deliberate exit.
 - **A determined person with the code paper.**
