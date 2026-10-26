@@ -48,12 +48,16 @@
     <string name="status_inexact_alarms">Exakte Alarme sind nicht erlaubt: Die automatische Sperre kann sich verspäten.</string>
 
     <!-- Problems while applying the lock -->
-    <string name="dns_host_not_serving">Private DNS nicht gesetzt: %1$s antwortet nicht über DNS-over-TLS (Port 853). Ist das Gerät online, und hat Claustrum die Netzwerk-Berechtigung? Claustrum versucht es automatisch wieder.</string>
-    <string name="dns_failure_setting">Private DNS nicht gesetzt: Das System hat die Einstellung abgelehnt. Claustrum versucht es automatisch wieder.</string>
-    <string name="dns_invalid_host">Private DNS nicht gesetzt: Das System hält den Hostnamen für ungültig.</string>
-    <string name="dns_not_owner">Private DNS nicht gesetzt: Claustrum ist kein Device Owner.</string>
-    <string name="dns_refused">Private DNS nicht gesetzt: vom System verweigert, etwa wegen eines weiteren Nutzers oder Profils auf dem Gerät. Claustrum versucht es automatisch wieder.</string>
-    <string name="dns_error">Private DNS nicht gesetzt: unerwarteter Fehler. Claustrum versucht es automatisch wieder.</string>
+    <string name="status_locked_dns_wrong">Gesperrt — aber Private DNS steht nicht auf %1$s</string>
+    <string name="dns_not_set">Private DNS nicht gesetzt: %1$s</string>
+    <string name="dns_retrying">Claustrum versucht es automatisch wieder.</string>
+    <string name="dns_set_unchecked">Hinweis: Beim letzten Sperren konnte Android NextDNS nicht prüfen (offline?). Private DNS wurde trotzdem auf den bekannten Hostnamen gesetzt.</string>
+    <string name="reason_host_not_serving">%1$s antwortet nicht über DNS-over-TLS (Port 853). Ist das Gerät online, und hat Claustrum die Netzwerk-Berechtigung?</string>
+    <string name="reason_failure_setting">Das System hat die Einstellung abgelehnt.</string>
+    <string name="reason_invalid_host">Das System hält den Hostnamen für ungültig.</string>
+    <string name="reason_not_owner">Claustrum ist kein Device Owner.</string>
+    <string name="reason_refused">vom System verweigert, etwa wegen eines weiteren Nutzers oder Profils auf dem Gerät.</string>
+    <string name="reason_error">unerwarteter Fehler.</string>
     <string name="apply_again">Sperre erneut anwenden</string>
 
     <!-- Locked -->
@@ -70,8 +74,10 @@
     <string name="host_save">Hostname übernehmen</string>
     <string name="host_saving">Setze Private DNS …</string>
     <string name="host_saved">Übernommen.</string>
+    <string name="host_not_saved">Nicht übernommen: %1$s Es gilt weiterhin %2$s.</string>
     <string name="regenerate">Neuen Code erzeugen</string>
     <string name="regenerated">Neuer Code gespeichert. Der alte gilt nicht mehr.</string>
+    <string name="code_not_replaced">Neuer Code NICHT gespeichert: Das Entsperr-Zeitfenster war abgelaufen. Es gilt weiterhin der bisherige Code.</string>
     <string name="hardened">Gehärteter Modus</string>
     <string name="hardened_explain">Sperrt beim Sperren zusätzlich die Debugging-Funktionen: ADB ist dann aus, bis du wieder entsperrst. Danach USB-Debugging (falls nötig auch die Entwickleroptionen) von Hand wieder einschalten. Erst einschalten, wenn alles getestet ist.</string>
     <string name="remove">Claustrum entfernen …</string>
@@ -82,4 +88,5 @@
     <string name="remove_failed">Device-Owner-Rechte nicht abgegeben: %1$s</string>
     <string name="uninstall">Deinstallieren</string>
     <string name="window_expired">Das Entsperr-Zeitfenster ist abgelaufen.</string>
+    <string name="unexpected_error">Unerwarteter Fehler. Bitte nochmals versuchen.</string>
 </resources>

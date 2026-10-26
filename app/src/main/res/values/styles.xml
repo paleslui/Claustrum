@@ -3,7 +3,8 @@
     <!--
         Every field that takes the code: visible while typing (32 characters
         are hard enough), upper case, no suggestions, no autofill, no keyboard
-        learning, and no text kept in saved instance state.
+        learning, and no text kept in saved instance state. Multi-line so the
+        code wraps; the Enter key's line breaks are ignored like spaces.
     -->
     <style name="CodeInput">
         <item name="android:layout_width">match_parent</item>
@@ -12,7 +13,7 @@
         <item name="android:hint">@string/code_hint</item>
         <item name="android:fontFamily">monospace</item>
         <item name="android:inputType">textCapCharacters|textNoSuggestions|textVisiblePassword|textMultiLine</item>
-        <item name="android:imeOptions">actionDone|flagNoPersonalizedLearning</item>
+        <item name="android:imeOptions">flagNoPersonalizedLearning</item>
         <item name="android:saveEnabled">false</item>
         <item name="android:maxLines">3</item>
     </style>
