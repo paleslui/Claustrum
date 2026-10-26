@@ -64,14 +64,18 @@ sealed interface Attempt {
 object Locker {
     const val UNLOCK_MS = 20 * 60_000L
 
-    /** Applied by a lock, cleared by an unlock. Nothing else on the phone is restricted. */
-    val BASE_RESTRICTIONS = listOf(
-        UserManager.DISALLOW_CONFIG_PRIVATE_DNS,
-        UserManager.DISALLOW_SAFE_BOOT,
-        UserManager.DISALLOW_ADD_USER,
-    )
-    /** Only in hardened mode: it also turns ADB off while locked. */
+    /** The one restriction an unlock lifts: Private DNS can be changed for the window. */
+    const val DNS_RESTRICTION = UserManager.DISALLOW_CONFIG_PRIVATE_DNS
+    /**
+     * Kept while unlocked too, and cleared only by Remove: safe mode would
+     * stop Claustrum from running (so nothing relocks), and a new user would
+     * outlive the window.
+     */
+    val ALWAYS_RESTRICTIONS = listOf(UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_ADD_USER)
+    /** Only in hardened mode, and only while locked: ADB off. */
     const val HARDENED_RESTRICTION = UserManager.DISALLOW_DEBUGGING_FEATURES
+    /** Everything Claustrum ever sets, in display order. Nothing else on the phone is restricted. */
+    val ALL_RESTRICTIONS = listOf(DNS_RESTRICTION) + ALWAYS_RESTRICTIONS + HARDENED_RESTRICTION
 
     private const val TAG = "Claustrum"
     private const val BROADCAST_BUDGET_MS = 45_000L
@@ -173,7 +177,7 @@ object Locker {
         // Restrictions first: instant and offline, so the lock holds even if
         // the DNS step below is slow, fails, or the process dies during it.
         // Only once they are back is the unlock window closed.
-        val restricted = setRestrictions(context, locked = true, hardened = store.hardened)
+        val restricted = setRestrictions(context, lockedSet(store.hardened))
         store.unlockUntil = null
         cancel(context, ACTION_RELOCK)
         watch(context)
@@ -248,9 +252,11 @@ object Locker {
     }
 
     /**
-     * Opens the window: relock alarm first, restrictions cleared last, so
-     * there's never a moment without a way back to locked. The DNS setting
-     * stays as it is; the relock puts it back if it was changed.
+     * Opens the window: relock alarm first, restrictions lifted last, so
+     * there's never a moment without a way back to locked. Lifts only the
+     * Private DNS lock (and ADB's, in hardened mode, so updates over ADB
+     * work); safe mode and new users stay blocked. The DNS setting stays as
+     * it is; the relock puts it back if it was changed.
      */
     private fun unlock(context: Context) {
         val store = Store(context)
@@ -259,7 +265,7 @@ object Locker {
         cancel(context, ACTION_RETRY_DNS)
         cancel(context, ACTION_CHECK)
         store.dnsFailures = 0
-        if (isDeviceOwner(context)) setRestrictions(context, locked = false, hardened = false)
+        if (isDeviceOwner(context)) setRestrictions(context, ALWAYS_RESTRICTIONS)
     }
 
     /** Remaining unlock time in ms; 0 means locked. Only reads. */
@@ -319,7 +325,7 @@ object Locker {
         if (isDeviceOwner(context)) {
             val dpm = dpm(context)
             val admin = admin(context)
-            setRestrictions(context, locked = false, hardened = false)
+            setRestrictions(context, emptyList())
             try {
                 @Suppress("DEPRECATION")
                 dpm.clearDeviceOwnerApp(context.packageName)
@@ -349,7 +355,7 @@ object Locker {
         val admin = admin(context)
         val active = if (owner) {
             val set = dpm.getUserRestrictions(admin)
-            (BASE_RESTRICTIONS + HARDENED_RESTRICTION).filter { set.getBoolean(it, false) }
+            ALL_RESTRICTIONS.filter { set.getBoolean(it, false) }
         } else {
             emptyList()
         }
@@ -370,13 +376,20 @@ object Locker {
         )
     }
 
-    /** Each restriction on its own, so one refusal doesn't skip the rest. True if all went through. */
-    private fun setRestrictions(context: Context, locked: Boolean, hardened: Boolean): Boolean {
+    private fun lockedSet(hardened: Boolean) =
+        ALL_RESTRICTIONS.filter { it != HARDENED_RESTRICTION || hardened }
+
+    /**
+     * Sets exactly [wanted] among Claustrum's restrictions and clears the
+     * rest, each on its own, so one refusal doesn't skip the others. True if
+     * all went through.
+     */
+    private fun setRestrictions(context: Context, wanted: List<String>): Boolean {
         val dpm = dpm(context)
         val admin = admin(context)
         var ok = true
-        for (restriction in BASE_RESTRICTIONS + HARDENED_RESTRICTION) {
-            val on = locked && (restriction != HARDENED_RESTRICTION || hardened)
+        for (restriction in ALL_RESTRICTIONS) {
+            val on = restriction in wanted
             try {
                 if (on) dpm.addUserRestriction(admin, restriction) else dpm.clearUserRestriction(admin, restriction)
             } catch (e: RuntimeException) {
@@ -400,8 +413,8 @@ object Locker {
      * a device owner may (they are on setGlobalSetting's allowlist), and that
      * path has neither the in-process reachability check nor the "all users
      * affiliated" check. So the host comes back even if Claustrum is offline
-     * or has lost its network permission, if the Private DNS server chosen
-     * while unlocked can't resolve NextDNS, or if a user was added meanwhile.
+     * or has lost its network permission, or if the Private DNS server chosen
+     * while unlocked can't resolve NextDNS.
      */
     private fun putDns(context: Context, store: Store, host: String): DnsOutcome {
         val outcome = setDns(context, host)
