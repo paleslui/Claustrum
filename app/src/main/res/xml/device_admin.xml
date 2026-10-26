@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    A device owner needs no legacy device-admin policies: Private DNS and user
+    restrictions come with device ownership itself.
+-->
+<device-admin>
+    <uses-policies />
+</device-admin>

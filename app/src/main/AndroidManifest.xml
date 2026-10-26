@@ -1,6 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+        Needed ONLY because Android itself checks the NextDNS host before it
+        accepts it: DevicePolicyManager.setGlobalPrivateDnsModeSpecifiedHost
+        does a TLS handshake to <host>:853 inside the calling app's process,
+        and without this permission that check always fails ("host not
+        serving"). Claustrum's own code opens no connections, sends nothing
+        and has no analytics. On GrapheneOS keep the app's "Network"
+        permission on, or Claustrum can't put the DNS host back after a change.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Re-apply the lock after a reboot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!--
+        The relock 20 minutes after an unlock must not drift. USE_EXACT_ALARM
+        is granted at install from Android 13 on (Play restricts it; this app
+        is sideloaded). SCHEDULE_EXACT_ALARM as in Cadence, as a fallback the
+        user could grant by hand. If neither holds, the relock still happens,
+        just inexactly, and the screen says so.
+    -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <!-- "Claustrum entfernen" ends with the system's uninstall prompt for this app. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -8,5 +35,38 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Claustrum" />
+        android:theme="@style/Theme.Claustrum">
+
+        <!-- The device-owner component. Only the system may bind it. -->
+        <receiver
+            android:name=".AdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+            Boot and self-update. Exported because the system delivers these;
+            both are protected broadcasts that no other app can send, and the
+            receiver ignores every other action.
+        -->
+        <receiver
+            android:name=".SystemEventReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Our own alarms only: not exported, so no other app can trigger it. -->
+        <receiver
+            android:name=".RelockReceiver"
+            android:exported="false" />
+    </application>
 </manifest>
