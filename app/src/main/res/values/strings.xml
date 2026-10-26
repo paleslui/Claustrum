@@ -2,4 +2,83 @@
 <!-- Schweizer Rechtschreibung: ss statt ß. -->
 <resources>
     <string name="app_name">Claustrum</string>
+
+    <!-- Not provisioned -->
+    <string name="not_owner_title">Noch nicht aktiv</string>
+    <string name="not_owner_body">Claustrum ist nicht als Device Owner eingerichtet und kann deshalb nichts sperren. Einrichten per ADB (siehe README):</string>
+    <string name="owner_command">adb shell dpm set-device-owner %1$s</string>
+
+    <!-- Setup -->
+    <string name="setup_title">Einrichtung</string>
+    <string name="setup_host_intro">Gib den NextDNS-Hostnamen für Private DNS ein. Du findest ihn bei NextDNS unter Setup › Android, z. B. abc123.dns.nextdns.io.</string>
+    <string name="host_hint">abc123.dns.nextdns.io</string>
+    <string name="host_invalid">Das ist kein NextDNS-Hostname. Erwartet: &lt;ID&gt;.dns.nextdns.io</string>
+    <string name="next">Weiter</string>
+
+    <string name="code_show_title">Dein Code</string>
+    <string name="code_show_intro">Schreib diesen Code jetzt auf Papier. Nur mit ihm lässt sich Claustrum entsperren oder entfernen. Er wird nirgends gespeichert und nie wieder angezeigt.</string>
+    <string name="code_written">Ich habe ihn aufgeschrieben</string>
+    <string name="cancel">Abbrechen</string>
+
+    <string name="code_confirm_title">Code bestätigen</string>
+    <string name="code_confirm_intro">Tipp den Code vom Papier vollständig ab. Gross-/Kleinschreibung, Leerzeichen und Bindestriche spielen keine Rolle.</string>
+    <string name="code_hint">XXXX XXXX XXXX …</string>
+    <string name="confirm">Bestätigen</string>
+    <string name="show_again">Code nochmals anzeigen</string>
+    <string name="confirm_mismatch">Stimmt nicht mit dem angezeigten Code überein. Prüf deine Abschrift.</string>
+    <string name="saving">Speichere … (dauert einen Moment)</string>
+
+    <!-- Status -->
+    <string name="status_locked">Gesperrt — DNS: %1$s</string>
+    <string name="status_unlocked">Entsperrt — noch %1$s</string>
+    <string name="status_inactive">Nicht aktiv — kein Device Owner</string>
+    <string name="status_dns_now">Private DNS jetzt: %1$s</string>
+    <string name="dns_mode_off">aus</string>
+    <string name="dns_mode_automatic">automatisch</string>
+    <string name="dns_mode_unknown">unbekannt</string>
+    <string name="status_restrictions">Aktive Sperren: %1$s</string>
+    <string name="status_restrictions_none">keine</string>
+    <string name="restriction_private_dns">Private DNS</string>
+    <string name="restriction_safe_boot">abgesicherter Modus</string>
+    <string name="restriction_add_user">Nutzer hinzufügen</string>
+    <string name="restriction_debugging">Debugging/ADB</string>
+    <string name="status_hardened_on">Gehärteter Modus: an</string>
+    <string name="status_hardened_off">Gehärteter Modus: aus (ADB bleibt verfügbar)</string>
+    <string name="status_inexact_alarms">Exakte Alarme sind nicht erlaubt: Die automatische Sperre kann sich verspäten.</string>
+
+    <!-- Problems while applying the lock -->
+    <string name="dns_host_not_serving">Private DNS nicht gesetzt: %1$s antwortet nicht über DNS-over-TLS (Port 853). Ist das Gerät online, und hat Claustrum die Netzwerk-Berechtigung? Claustrum versucht es automatisch wieder.</string>
+    <string name="dns_failure_setting">Private DNS nicht gesetzt: Das System hat die Einstellung abgelehnt. Claustrum versucht es automatisch wieder.</string>
+    <string name="dns_invalid_host">Private DNS nicht gesetzt: Das System hält den Hostnamen für ungültig.</string>
+    <string name="dns_not_owner">Private DNS nicht gesetzt: Claustrum ist kein Device Owner.</string>
+    <string name="dns_refused">Private DNS nicht gesetzt: vom System verweigert, etwa wegen eines weiteren Nutzers oder Profils auf dem Gerät. Claustrum versucht es automatisch wieder.</string>
+    <string name="dns_error">Private DNS nicht gesetzt: unerwarteter Fehler. Claustrum versucht es automatisch wieder.</string>
+    <string name="apply_again">Sperre erneut anwenden</string>
+
+    <!-- Locked -->
+    <string name="unlock">Entsperren</string>
+    <string name="checking">Prüfe …</string>
+    <string name="code_malformed">Ein Code hat 32 Zeichen: A–Z ohne I und O, Ziffern 2–9. (Gültig: %1$d, eingegeben: %2$d)</string>
+    <string name="code_wrong">Falscher Code.</string>
+    <string name="code_wait">Nächster Versuch in %1$d s.</string>
+
+    <!-- Unlocked -->
+    <string name="relock_now">Jetzt wieder sperren</string>
+    <string name="settings">Einstellungen</string>
+    <string name="host_label">NextDNS-Hostname</string>
+    <string name="host_save">Hostname übernehmen</string>
+    <string name="host_saving">Setze Private DNS …</string>
+    <string name="host_saved">Übernommen.</string>
+    <string name="regenerate">Neuen Code erzeugen</string>
+    <string name="regenerated">Neuer Code gespeichert. Der alte gilt nicht mehr.</string>
+    <string name="hardened">Gehärteter Modus</string>
+    <string name="hardened_explain">Sperrt beim Sperren zusätzlich die Debugging-Funktionen: ADB ist dann aus, bis du wieder entsperrst (danach USB-Debugging in den Entwickleroptionen wieder einschalten). Erst einschalten, wenn alles getestet ist.</string>
+    <string name="remove">Claustrum entfernen …</string>
+    <string name="remove_explain">Hebt alle Sperren auf, gibt die Device-Owner-Rechte ab und bietet danach die Deinstallation an. Private DNS bleibt auf NextDNS, lässt sich aber wieder frei ändern. Zur Bestätigung den Code eingeben:</string>
+    <string name="remove_confirm">Endgültig entfernen</string>
+    <string name="removing">Entferne …</string>
+    <string name="removed">Claustrum ist kein Device Owner mehr. Du kannst es jetzt deinstallieren.</string>
+    <string name="remove_failed">Device-Owner-Rechte nicht abgegeben: %1$s</string>
+    <string name="uninstall">Deinstallieren</string>
+    <string name="window_expired">Das Entsperr-Zeitfenster ist abgelaufen.</string>
 </resources>

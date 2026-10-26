@@ -37,6 +37,22 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Claustrum">
 
+        <!--
+            configChanges: rotating or resizing must not recreate the activity,
+            because the freshly generated code lives only in its memory.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale|uiMode|locale|layoutDirection"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- The device-owner component. Only the system may bind it. -->
         <receiver
             android:name=".AdminReceiver"
