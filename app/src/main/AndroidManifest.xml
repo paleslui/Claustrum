@@ -27,7 +27,7 @@
     <!-- The warning a minute before a usage limit runs out, and "the guard is off". -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Usage access (Settings › Apps › Special app access): which app is in front, as a second source. -->
+    <!-- Usage access (Settings › Apps › Special app access): asked for in setup, the fallback for usage accounting. -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />

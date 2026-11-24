@@ -63,7 +63,7 @@
     <string name="health_admin">Geräteadministrator aktivieren</string>
     <string name="health_admin_explain">Dann lässt sich Claustrum nicht einfach deinstallieren.</string>
     <string name="health_usage">Nutzungszugriff erlauben</string>
-    <string name="health_usage_explain">Zweite Quelle dafür, welche App vorne ist.</string>
+    <string name="health_usage_explain">Reserve für die Zeitmessung, falls die Bedienungshilfe dafür zu ungenau ist.</string>
     <string name="health_notifications">Benachrichtigungen erlauben</string>
     <string name="health_notifications_explain">Für die Warnung 1 Minute vor Ende eines Limits und für „Schutz ist aus“.</string>
     <string name="health_secure">Private DNS selbst zurücksetzen</string>

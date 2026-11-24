@@ -228,7 +228,7 @@ Unchanged from stage 1:
 |---|---|
 | Accessibility service (`BIND_ACCESSIBILITY_SERVICE`, switched on by you) | Which app is in front; recognising the protected Settings screens. It reads window contents only in Settings, the package installer and the permission controller (and, with the Inspector on in the debug build, everywhere). |
 | Device admin (activated by you, no policies) | Uninstalling needs a deactivation first |
-| `PACKAGE_USAGE_STATS` (Usage access, granted by you) | A second source for which app is in front |
+| `PACKAGE_USAGE_STATS` (Usage access, granted by you) | Requested now, not read yet: Phase A counts from the accessibility service alone. It's the fallback for usage accounting if that turns out unreliable on the phone, without a new setup step |
 | `POST_NOTIFICATIONS` | Limit warning, "Schutz ist aus" |
 | `WRITE_SECURE_SETTINGS` (optional, ADB only) | Put Private DNS back; switch the accessibility service back on after Safe Mode |
 | `ACCESS_NETWORK_STATE` | Read which Private DNS server the network uses, for the health screen. No network access |
