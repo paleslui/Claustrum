@@ -63,4 +63,6 @@ kotlin {
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
+    // The real org.json for unit tests; on the phone it's part of Android.
+    testImplementation 'org.json:json:20231013'
 }
