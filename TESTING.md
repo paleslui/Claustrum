@@ -1,164 +1,250 @@
-# Test checklist (on the phone)
+# Test checklist (on the phone) — Stage 2, Phase A (Guard mode)
 
-Run this after provisioning (see [README](README.md#set-up-a-device-provisioning)),
-with **hardened mode off**, so ADB stays available. Tick every box before you
-switch hardened mode on. Have the code paper and a computer with `adb` at hand.
+Run this after [setup](README.md#setup-guard-mode). Keep USB debugging on
+until the list is done (the commands below need it), then switch it off. Have
+the code paper and a computer with `adb` at hand.
 
 Useful while testing:
 
 ```bash
-adb shell dpm list-owners                               # Claustrum should be device owner
 adb shell settings get global private_dns_mode          # "hostname" while locked
 adb shell settings get global private_dns_specifier     # your <id>.dns.nextdns.io
-adb shell dumpsys device_policy | grep -A8 -i "restrictions"
-adb shell bmgr activated                                 # backup service: should stay "activated"
+adb shell settings get secure enabled_accessibility_services   # contains ch.novusopus.claustrum/…ClaustrumGuard
+adb shell dumpsys package ch.novusopus.claustrum | grep WRITE_SECURE_SETTINGS   # granted=true (optional)
+adb shell dumpsys device_policy | grep -A3 "Admin (" | grep claustrum           # device admin active
+adb logcat -s Claustrum ClaustrumInspector
 ```
 
-ADB commands that are refused print nothing and still exit 0. Always check the
-result with a `get`, never trust the exit code.
+ADB commands that are refused often print nothing and still exit 0. Always
+check the result with a `get`.
 
-## 0. Starting point
+**Tip for the condition tests:** make a test schedule for one app you don't
+need (a calculator, say). Creating schedules and lowering limits works while
+locked, so no unlock is needed to set up a test. Removing them afterwards does
+need one.
 
-- [ ] Claustrum shows **Gesperrt — DNS: `<id>.dns.nextdns.io`**.
-- [ ] "Private DNS jetzt:" shows the same host.
-- [ ] "Aktive Sperren: Private DNS, abgesicherter Modus, Nutzer hinzufügen".
-- [ ] "Gehärteter Modus: aus (ADB bleibt verfügbar)".
-- [ ] No red error text.
-- [ ] `adb shell bmgr activated` says the backup manager is activated. Android
-      switches it off when an app becomes device owner; Claustrum turns it back on.
+## 0. Setup
 
-## 1. Proton VPN gate (do this first)
+- [ ] Fresh install, open Claustrum: the setup list shows every item, the
+      required ones red. **Weiter** with a valid hostname says "Erst alle
+      Pflichtpunkte erledigen".
+- [ ] "Eingeschränkte Einstellungen zulassen" opens Claustrum's App info.
+      Before allowing it, the Claustrum switch under Accessibility is greyed
+      out (if Android restricts it); after allowing it, it works.
+- [ ] Each button opens the right page: Accessibility, device admin
+      activation (with the explanation text), Usage access, the notification
+      prompt (refuse it → the notification settings open instead).
+- [ ] Back in Claustrum, each item turns green (✓) without restarting.
+- [ ] Without `WRITE_SECURE_SETTINGS` the optional item shows the `adb shell
+      pm grant …` command, and "Kopieren" copies it. After running it and
+      reopening Claustrum, the item says "Erteilt".
+- [ ] All required items green, valid hostname: code shown, typed back,
+      **Gesperrt**. "Strenger Modus" is on.
+
+## 1. The Settings guard
+
+Each screen, **locked**: bounces to the home screen within about a second,
+with the toast "Gesperrt – Code nötig". Then **unlocked**: opens and works
+normally. Try each from Settings, from Settings' search, and from Settings
+reopened via Recents (it must not get stuck bouncing).
+
+- [ ] Network & internet › **Private DNS** (the dialog).
+- [ ] **Accessibility** (overview).
+- [ ] Accessibility › **Claustrum** (from the overview while unlocked;
+      locked, the overview already bounces).
+- [ ] Security › **Device admin apps** (list).
+- [ ] Claustrum's **deactivation** page (from that list while unlocked; also
+      from the "can't uninstall" dialog's "deactivate" button).
+- [ ] Apps › **Claustrum** (App info), and App info › **Storage & cache**.
+- [ ] Long-press Claustrum's icon › App info, and drag it to **Uninstall**:
+      the prompt doesn't appear (or bounces). Unlocked: Android refuses with
+      "active device admin" until it's deactivated.
+- [ ] System › **Developer options**, and Developer options › **Wireless
+      debugging**.
+- [ ] System › **Date & time**.
+- [ ] Not affected, locked: Settings › Wi-Fi (Internet), Bluetooth/Connected
+      devices, VPN, Display, Sound, Battery, other apps' App info. The
+      Proton VPN app opens and connects.
+- [ ] Phone/dialer, emergency information (lock screen › Emergency), the
+      launcher and Recents always work.
+
+If a screen isn't recognised: install the debug build, switch the
+Inspector on, open that screen, and note the logged `pkg`, `class`,
+`titles` and `ids`. They go into `DetectionRules.kt`.
+
+## 2. Private DNS
+
+With `WRITE_SECURE_SETTINGS`:
+
+- [ ] Locked: `adb shell settings put global private_dns_mode off`, then
+      `get`: back to `hostname` within a second or two.
+- [ ] Locked: `adb shell settings put global private_dns_specifier dns.google`:
+      back to the NextDNS host.
+- [ ] Unlocked: set Private DNS to Off in Settings. "Jetzt wieder sperren":
+      back on the NextDNS host. Same with the 20-minute relock (screen off,
+      don't open Claustrum).
+- [ ] Unlocked: open the Private DNS dialog and leave it open across the
+      relock, then choose Off and save: the host comes straight back.
+
+Without it (revoke: `adb shell pm revoke ch.novusopus.claustrum android.permission.WRITE_SECURE_SETTINGS`):
+
+- [ ] Set Private DNS to the host by hand. Status & Einrichtung shows
+      "Private DNS jetzt: <host>", no red banner.
+- [ ] Unlock, set it to Off, relock: red banner "Private DNS steht nicht auf
+      …", and the main screen explains that Claustrum may not set it itself.
+
+## 3. Proton VPN gate
 
 Claustrum depends on Android applying Private DNS while a VPN is connected.
-**If any box here fails, stop.** Don't harden, don't work around it. Report
-what you saw: Claustrum can't do its job alongside Proton VPN as built.
+**If any box here fails, stop** and report what you saw.
 
-How to tell NextDNS is really in use *with your profile*. A plain "ok" on
-test.nextdns.io isn't enough, because a mistyped profile ID also says "ok":
+How to tell NextDNS is really in use *with your profile*: **my.nextdns.io ›
+Setup** says "This device is using NextDNS with this profile", and
+<https://test.nextdns.io> shows `"status": "ok"`, `"protocol": "DOT"` and a
+`"profile"`.
 
-- Open **my.nextdns.io › Setup** in the phone's browser. The banner must say
-  **"This device is using NextDNS with this profile."**
-- <https://test.nextdns.io> must show `"status": "ok"`, `"protocol": "DOT"` and a
-  `"profile"` field. `"DOH"` means the browser did its own DNS; `"unconfigured"`
-  means NextDNS isn't in use.
+- [ ] Proton **disconnected**: both checks pass; youtube.com is blocked.
+- [ ] Proton **connected** (your usual protocol; also Stealth if you use it):
+      both checks pass; youtube.com stays blocked; normal browsing works.
+- [ ] NetShield on/off makes no difference.
 
-- [ ] Proton VPN **disconnected**: both checks above pass. youtube.com is blocked
-      in the browser, and the YouTube app can't load videos.
-- [ ] Proton VPN **connected** (your usual protocol, e.g. WireGuard; also Stealth
-      if you use it): both checks pass again.
-- [ ] With Proton VPN connected, youtube.com stays blocked in the browser and in the
-      YouTube app.
-- [ ] With Proton VPN connected, normal browsing still works (DNS resolves at all).
-- [ ] Proton NetShield on/off makes no difference to the above. (Proton may warn
-      that Private DNS overrides its DNS. That's expected, and it's the point.)
+## 4. Conditions
 
-## 2. The lock blocks the Private DNS screen
+Each: blocks when it should, the block screen says why and until when, and
+it lets go when it should. "Zum Startbildschirm" and Back both go home.
 
-- [ ] Settings › Network & internet › **Private DNS**: greyed out or "blocked by
-      admin", can't be changed.
-- [ ] `adb shell settings put global private_dns_mode off`, then
-      `adb shell settings get global private_dns_mode`: still `hostname`. Android
-      refuses the write silently while the restriction is set.
-- [ ] Power menu: long-press **Power off** gives no "Reboot to safe mode".
-- [ ] Settings › System › Multiple users: you can't add a user or guest.
-- [ ] Proton VPN still connects normally.
+- [ ] **Time**: a window from now until in 5 minutes on today's weekday.
+      Opening the app shows "Gesperrt bis HH:MM". After the end it opens
+      normally, without reopening Claustrum. An app already open when the
+      window starts is covered at the start, within seconds.
+- [ ] **Across midnight**: a window 23:00–01:00 on today's weekday blocks at
+      00:30 the next day (test once around midnight, or trust the unit
+      tests).
+- [ ] **Usage per hour**: limit 2 min/hour. Use the app: after about a minute
+      the warning notification "Noch 1 Minute" appears, after two the block
+      screen says "Stundenkontingent aufgebraucht, wieder ab HH:00". At :00
+      it opens again.
+- [ ] **Usage counts only with the screen on**: open the app, screen off for
+      5 minutes, on again: the minutes off didn't count.
+- [ ] **Usage per day**: "Tageskontingent aufgebraucht, wieder ab
+      Mitternacht".
+- [ ] **Opens per hour**: limit 3. Open and leave the app three times
+      (wait more than 5 s in between, outside the app). The fourth open shows
+      "3/3 Öffnungen in dieser Stunde". While the third session is still
+      open it isn't interrupted.
+- [ ] **Always**: blocked, "Dauerhaft gesperrt".
+- [ ] **Combined (AND)**: a time window plus 1 min/hour. Outside the window
+      the app is free however long it's used. Inside, it's free for a minute,
+      then blocked until the earlier of the window's end and the next :00.
+- [ ] **Overlapping** schedules on the same app: blocked while either blocks;
+      the block screen lists both.
+- [ ] **Allowlist**: "Alle Apps ausser den gewählten" with two apps allowed,
+      always: every other app with an icon is blocked; the allowed ones, the
+      launcher, phone, Settings, Proton VPN, the keyboard and Claustrum
+      aren't. A newly installed app is blocked too.
+- [ ] **Quick Block** for 30 minutes: blocked, "Schnellsperre bis HH:MM";
+      released at that time. "Unbefristet": blocked until stopped.
+- [ ] **Split screen** with a blocked app in either half: block screen.
+- [ ] **Unlocked**: nothing is blocked, nothing bounces; usage still counts
+      (check after relocking with a usage limit).
 
-## 3. Wrong code → growing delay
+## 5. Rollovers
 
-- [ ] Type a wrong but complete code (change the last character). You see
-      "Falscher Code. Nächster Versuch in 5 s." and **Entsperren** stays disabled
-      until the countdown ends.
-- [ ] Second wrong code: 10 s. Third: 30 s. Fourth: 60 s.
-- [ ] During a wait, close Claustrum (swipe it away) and reopen it. The wait is
-      still running.
-- [ ] A short input (e.g. 10 characters) only shows the "32 Zeichen" hint, with
-      no new delay.
+- [ ] An hourly limit used up at 14:50 is free again at 15:00 (no reopening
+      of Claustrum needed).
+- [ ] A daily limit used up in the evening is free again at 00:00.
+- [ ] Opens counted per hour start from 0 at the full hour.
+- [ ] (Optional, DST weekend) a window across the clock change behaves by the
+      wall clock.
 
-## 4. Right code unlocks
+## 6. Strict Mode: tightening vs. loosening (locked)
 
-- [ ] Type the right code, in lower case with spaces or dashes. You see
-      **Entsperrt — noch 19:5x**.
-- [ ] "Aktive Sperren: abgesicherter Modus, Nutzer hinzufügen". The Private DNS
-      screen can be changed now.
-- [ ] Still blocked while unlocked: the power menu offers no "Reboot to safe
-      mode", and Settings › System › Multiple users can't add a user or guest.
-- [ ] `adb devices` still works (hardened mode is off).
-- [ ] Settings are visible: hostname, "Neuen Code erzeugen", "Gehärteter Modus",
-      "Claustrum entfernen …".
+Each of these **saves** while locked:
 
-## 5. Auto-relock after 20 minutes restores the DNS host
+- [ ] New schedule; enabling a disabled one.
+- [ ] Adding an app (allowlist: removing an allowed app).
+- [ ] Adding a weekday or a time window; making a window longer.
+- [ ] Lowering a usage or open limit; switching a limit from "pro Stunde" to
+      "pro Tag".
+- [ ] Removing one of two conditions.
+- [ ] Starting a Quick Block; extending it; adding an app to it.
+- [ ] Renaming a schedule or changing its icon.
 
-- [ ] While unlocked, set Settings › Private DNS to **Off**. (Repeat the test once
-      with a different host, e.g. `dns.google`.)
-- [ ] Leave Claustrum closed, screen off, phone idle. Wait 20 minutes from the
-      unlock.
-- [ ] Without opening Claustrum: the Private DNS screen is locked again and shows
-      your NextDNS host. `adb shell settings get global private_dns_mode` says
-      `hostname` and `private_dns_specifier` is the NextDNS host. Check both:
-      "Off" leaves the old specifier in place.
-- [ ] Open Claustrum: **Gesperrt**, no red error text. test.nextdns.io says `ok`.
-- [ ] "Jetzt wieder sperren" during an unlock relocks immediately and also
-      restores a changed host.
+Each of these is **refused** with "Das lockert die Sperre (…). Dafür zuerst
+mit dem Code entsperren." and nothing changes:
 
-## 6. Relock while offline
+- [ ] Deleting or disabling a schedule.
+- [ ] Removing an app (allowlist: allowing one more).
+- [ ] Removing a weekday or window; shortening a window.
+- [ ] Raising a limit; "pro Tag" → "pro Stunde".
+- [ ] **Adding** a condition (e.g. a time window to an "Immer" schedule).
+- [ ] Ending or shortening the Quick Block; removing an app from it.
+- [ ] Switching Strict Mode off ("Den strengen Modus ausschalten geht nur
+      entsperrt").
 
-- [ ] Unlock, set Private DNS to Off, switch on **airplane mode**, tap "Jetzt
-      wieder sperren".
-- [ ] The restrictions are back at once ("Aktive Sperren: …"). After up to about
-      20 s, Private DNS is back on the NextDNS host as well. A note says Android
-      couldn't check NextDNS (offline?) and the host was set anyway.
-- [ ] Airplane mode off: browsing works and youtube.com is blocked.
+Then:
 
-## 6b. The usual tricks while unlocked
+- [ ] Unlock: every one of the refused changes saves.
+- [ ] Strict Mode off while unlocked, relock: loosening now saves while
+      locked (and the Settings guard still works). Switch it on again
+      (allowed while locked).
 
-Each starts unlocked and ends with "Jetzt wieder sperren" (or the 20-minute relock).
+## 7. The code
 
-- [ ] **Network cut:** set Private DNS to Off, then revoke Claustrum's Network
-      permission (GrapheneOS: App info › Permissions › Network). Relock: the
-      NextDNS host is back anyway. Afterwards grant the permission again.
-- [ ] **Broken server:** set Private DNS to a host that doesn't exist (e.g.
-      `nope.invalid`). Relock: the NextDNS host is back.
-- [ ] **Open dialog:** open Settings › Private DNS and leave the dialog open until
-      the 20-minute relock has happened. Then choose Off and save; the dialog may
-      allow it. Within about 20 minutes of phone use, or as soon as you open
-      Claustrum, the NextDNS host is back.
+- [ ] Wrong but complete code: "Falscher Code. Nächster Versuch in 5 s.";
+      then 10 s, 30 s, 60 s. The wait survives closing and reopening
+      Claustrum. A short input only shows the "32 Zeichen" hint.
+- [ ] Right code (lower case, with spaces): **Entsperrt — noch 19:5x**.
+- [ ] After 20 minutes, screen off and Claustrum closed: locked again, a
+      blocked app is blocked again, guarded screens bounce again.
+- [ ] "Jetzt wieder sperren" relocks immediately.
 
-## 7. Reboot keeps the lock
+## 8. Reboot
 
-- [ ] Locked: reboot. Before opening Claustrum, the Private DNS screen is still
-      locked, and safe mode is still unavailable from the power menu.
-- [ ] Open Claustrum: still **Gesperrt**.
-- [ ] Unlocked, with about 15 min left: reboot. Claustrum shows the remaining time,
-      not 20:00. The phone relocks when that time runs out.
-- [ ] Same again, but after the reboot set the clock back by 10 minutes (Settings ›
-      System › Date & time, automatic off). The relock still comes on time.
-      Afterwards switch automatic time back on.
+- [ ] Locked, with some usage counted today: reboot, unlock the phone. A
+      schedule that blocks now blocks right away, before opening Claustrum.
+      The guarded screens bounce. The usage limit still knows the minutes
+      used before the reboot.
+- [ ] Unlocked with about 15 min left: reboot. Claustrum shows the remaining
+      time, not 20:00, and relocks when it runs out.
+- [ ] No red banner after a normal reboot.
 
-## 8. Update in place
+## 9. Safe Mode
 
-- [ ] Unlock, then `./release.sh` on the Mac (it asks for the key password from
-      the paper; a wrong one is refused before anything changes) and
-      `adb install -r ~/Desktop/claustrum-release.apk`. It installs without a
-      signature error, and the printed certificate digest matches the README.
-- [ ] Claustrum is still unlocked with the remaining time, and relocks on time.
+- [ ] Reboot into Safe Mode (long-press "Power off"). Nothing is blocked
+      there (expected).
+- [ ] Reboot normally and unlock the phone. Claustrum's main screen shows the
+      red banner "Der Schutz war aus: … bis …". With
+      `WRITE_SECURE_SETTINGS` the accessibility service is on again by
+      itself; without it, a persistent notification "Claustrum-Schutz ist
+      aus" appears (within about 20 minutes) until it's switched on.
+- [ ] "Gesehen" on the health screen clears the banner.
 
-## 9. Remove works cleanly
+## 10. Health screen
 
-Do this last, then provision again to keep using it.
+- [ ] Every item green, "Bedienungshilfe läuft", "Private DNS jetzt: <host>",
+      "Soll: <host>".
+- [ ] Unlock, switch the accessibility service off: health shows it red, the
+      main screen shows "Der Schutz ist aus". Switch it on again (no code
+      needed): green, banner gone.
 
-- [ ] Unlock › "Claustrum entfernen …" › a wrong code gives "Falscher Code" plus a
-      delay, and nothing is removed.
-- [ ] The right code › **Endgültig entfernen**: "Claustrum ist kein Device Owner
-      mehr", then the uninstall prompt.
-- [ ] Uninstall. `adb shell dpm list-owners` lists nothing. The Private DNS screen
-      can be changed, safe mode is offered again, and users can be added.
-- [ ] Private DNS is still on your NextDNS host until you change it.
+## 11. Update in place
 
-## Later: hardened mode
+- [ ] Unlock, `./release.sh` on the Mac (the printed certificate digest
+      matches the README), `adb install -r ~/Desktop/claustrum-release.apk`.
+      Still unlocked with the remaining time; schedules, Quick Block and
+      counters are unchanged; accessibility and device admin are still on.
 
-Only after everything above has passed:
+## 12. Remove
 
-- [ ] Unlock › Einstellungen › **Gehärteter Modus** on › "Jetzt wieder sperren".
-- [ ] "Aktive Sperren" now also lists Debugging/ADB. `adb devices` shows nothing,
-      and USB debugging is greyed out.
-- [ ] Unlock again. Developer options › USB debugging on. `adb devices` works.
+Do this last, then set up again to keep using it.
+
+- [ ] Unlock › "Claustrum entfernen …" › wrong code: "Falscher Code" plus a
+      delay; nothing removed.
+- [ ] Right code › **Endgültig entfernen**: "Claustrum ist entfernt", then the
+      uninstall prompt (not bounced). Uninstall works. Private DNS is still
+      on the NextDNS host.
+
+## Afterwards
+
+- [ ] Switch USB debugging off (Developer options, while unlocked).
