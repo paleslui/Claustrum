@@ -75,15 +75,15 @@ object RulesJson {
             val days = o.optJSONArray("days")
             val windows = o.optJSONArray("windows")
             Condition.Time(
-                days = (0 until (days?.length() ?: 0)).map { DayOfWeek.of(days!!.getInt(it)) }.toSet(),
+                days = (0 until (days?.length() ?: 0)).map { days!!.getInt(it) }.filter { it in 1..7 }.map(DayOfWeek::of).toSet(),
                 windows = (0 until (windows?.length() ?: 0)).map {
                     val w = windows!!.getJSONArray(it)
-                    TimeWindow(w.getInt(0), w.getInt(1))
+                    TimeWindow(w.getInt(0).coerceIn(0, TimeWindow.MINUTES_PER_DAY - 1), w.getInt(1).coerceIn(0, TimeWindow.MINUTES_PER_DAY))
                 },
             )
         }
-        "usage" -> Condition.UsageLimit(o.getInt("minutes"), period(o.optString("period")))
-        "launches" -> Condition.LaunchLimit(o.getInt("count"), period(o.optString("period")))
+        "usage" -> Condition.UsageLimit(o.getInt("minutes").coerceAtLeast(1), period(o.optString("period")))
+        "launches" -> Condition.LaunchLimit(o.getInt("count").coerceAtLeast(1), period(o.optString("period")))
         else -> null
     }
 

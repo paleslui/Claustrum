@@ -174,6 +174,7 @@ class QuickBlockActivity : Activity() {
                         message.note(getString(R.string.quick_saved))
                     }
                     is RulesStore.Result.NeedsCode -> message.note(Texts.needsCode(this, it.loosenings))
+                    RulesStore.Result.Unreadable -> message.note(getString(R.string.rules_unreadable))
                 }
             }.onFailure { message.note(getString(R.string.unexpected_error)) }
         }

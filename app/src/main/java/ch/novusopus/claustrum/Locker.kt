@@ -91,6 +91,9 @@ object Locker {
     private const val BROADCAST_BUDGET_MS = 45_000L
     private const val WATCH_MS = 15 * 60_000L
     private const val WATCH_WINDOW_MS = 5 * 60_000L
+    /** After boot, Android takes a moment to start the accessibility service. */
+    private const val GUARD_BIND_GRACE_MS = 3 * 60_000L
+    private const val GUARD_MISSING_MS = 5 * 60_000L
 
     // Pending alarms survive an app update and fire at the new version, so
     // these actions and RelockReceiver's class name must stay as they are.
@@ -209,16 +212,29 @@ object Locker {
     }
 
     /**
-     * While locked, the guard must run. If it doesn't (Safe Mode switches
-     * third-party accessibility services off), switch it back on if
-     * Claustrum may, else note since when it's off and say so.
+     * While locked, the guard must run. Switched off (Safe Mode can do that):
+     * switch it back on if Claustrum may. Switched on but not running (it
+     * keeps crashing, say): off too, once two looks at least
+     * [GUARD_MISSING_MS] apart agree, since Android may just be about to
+     * rebind it (after boot, or after restarting this process). Off: note
+     * since when, and say so.
      */
     private fun checkGuard(context: Context, store: Store) {
-        if (SecureSettings.guardEnabled(context) || SecureSettings.enableGuard(context)) {
+        val now = System.currentTimeMillis()
+        val fine = when {
+            !SecureSettings.guardEnabled(context) -> SecureSettings.enableGuard(context)
+            ClaustrumGuard.running -> true.also { if (store.guardMissingAt != null) store.guardMissingAt = null }
+            SystemClock.elapsedRealtime() < GUARD_BIND_GRACE_MS -> true
+            else -> {
+                val first = store.guardMissingAt ?: now.also { store.guardMissingAt = it }
+                now - first < GUARD_MISSING_MS
+            }
+        }
+        if (fine) {
             Notifier.cancelGuardOff(context)
             return
         }
-        if (store.guardOffSince == null) store.guardOffSince = System.currentTimeMillis()
+        if (store.guardOffSince == null) store.guardOffSince = store.guardMissingAt ?: now
         Notifier.guardOff(context)
     }
 

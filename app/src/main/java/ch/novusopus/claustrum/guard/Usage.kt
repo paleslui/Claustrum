@@ -1,8 +1,10 @@
 package ch.novusopus.claustrum.guard
 
 import android.content.Context
+import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import ch.novusopus.claustrum.block.Periods
 import ch.novusopus.claustrum.block.UsageSnapshot
 import java.time.Instant
@@ -58,15 +60,16 @@ class Usage private constructor(context: Context) : SQLiteOpenHelper(context, "u
     @Synchronized
     fun addBlocked(pkg: String, at: ZonedDateTime) = add(Periods.hourStart(at), pkg, blocked = 1)
 
-    /** The current hour and day, plus [liveMs] not yet written for [livePkg] (the app in front). */
+    /** The current hour and day, plus [live]: time not written yet for the apps on screen. */
     @Synchronized
-    fun snapshot(now: ZonedDateTime, livePkg: String? = null, liveMs: Long = 0): UsageSnapshot {
+    fun snapshot(now: ZonedDateTime, live: Map<String, Long> = emptyMap()): UsageSnapshot {
         ensure(now)
         val hour = HashMap(hourMs)
         val day = HashMap(dayMs)
-        if (livePkg != null && liveMs > 0) {
-            hour.merge(livePkg, liveMs, Long::plus)
-            day.merge(livePkg, liveMs, Long::plus)
+        for ((pkg, ms) in live) {
+            if (ms <= 0) continue
+            hour.merge(pkg, ms, Long::plus)
+            day.merge(pkg, ms, Long::plus)
         }
         return UsageSnapshot(hour, day, HashMap(hourLaunches), HashMap(dayLaunches))
     }
@@ -75,7 +78,7 @@ class Usage private constructor(context: Context) : SQLiteOpenHelper(context, "u
     @Synchronized
     fun prune(now: ZonedDateTime, days: Long = KEEP_DAYS) {
         val cutoff = Periods.dayStart(now).minusDays(days).toInstant().toEpochMilli()
-        writableDatabase.delete("usage", "hour_start < ?", arrayOf(cutoff.toString()))
+        safely { writableDatabase.delete("usage", "hour_start < ?", arrayOf(cutoff.toString())) }
     }
 
     @Synchronized
@@ -88,14 +91,17 @@ class Usage private constructor(context: Context) : SQLiteOpenHelper(context, "u
     private fun add(hourStart: ZonedDateTime, pkg: String, ms: Long = 0, launches: Int = 0, blocked: Int = 0) {
         val hour = hourStart.toInstant().toEpochMilli()
         val day = hourStart.toLocalDate().toString()
-        writableDatabase.execSQL(
-            """INSERT INTO usage (hour_start, day, pkg, fg_ms, launches, blocked) VALUES (?, ?, ?, ?, ?, ?)
-               ON CONFLICT (hour_start, pkg) DO UPDATE SET
-                 fg_ms = fg_ms + excluded.fg_ms,
-                 launches = launches + excluded.launches,
-                 blocked = blocked + excluded.blocked""",
-            arrayOf<Any>(hour, day, pkg, ms, launches, blocked),
-        )
+        // The in-memory counts below go on even if the disk refuses, so limits keep working.
+        safely {
+            writableDatabase.execSQL(
+                """INSERT INTO usage (hour_start, day, pkg, fg_ms, launches, blocked) VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT (hour_start, pkg) DO UPDATE SET
+                     fg_ms = fg_ms + excluded.fg_ms,
+                     launches = launches + excluded.launches,
+                     blocked = blocked + excluded.blocked""",
+                arrayOf<Any>(hour, day, pkg, ms, launches, blocked),
+            )
+        }
         if (hour == hourKey) {
             if (ms > 0) hourMs.merge(pkg, ms, Long::plus)
             if (launches > 0) hourLaunches.merge(pkg, launches, Int::plus)
@@ -112,22 +118,35 @@ class Usage private constructor(context: Context) : SQLiteOpenHelper(context, "u
         val day = now.toLocalDate().toString()
         if (hour == hourKey && day == dayKey) return
         hourMs.clear(); dayMs.clear(); hourLaunches.clear(); dayLaunches.clear()
-        val db = readableDatabase
-        db.rawQuery("SELECT pkg, fg_ms, launches FROM usage WHERE hour_start = ?", arrayOf(hour.toString())).use { c ->
-            while (c.moveToNext()) {
-                hourMs[c.getString(0)] = c.getLong(1)
-                hourLaunches[c.getString(0)] = c.getInt(2)
+        // Unreadable: count from zero in memory rather than stop the guard.
+        safely {
+            val db = readableDatabase
+            db.rawQuery("SELECT pkg, fg_ms, launches FROM usage WHERE hour_start = ?", arrayOf(hour.toString())).use { c ->
+                while (c.moveToNext()) {
+                    hourMs[c.getString(0)] = c.getLong(1)
+                    hourLaunches[c.getString(0)] = c.getInt(2)
+                }
             }
-        }
-        db.rawQuery("SELECT pkg, SUM(fg_ms), SUM(launches) FROM usage WHERE day = ? GROUP BY pkg", arrayOf(day)).use { c ->
-            while (c.moveToNext()) {
-                dayMs[c.getString(0)] = c.getLong(1)
-                dayLaunches[c.getString(0)] = c.getInt(2)
+            db.rawQuery("SELECT pkg, SUM(fg_ms), SUM(launches) FROM usage WHERE day = ? GROUP BY pkg", arrayOf(day)).use { c ->
+                while (c.moveToNext()) {
+                    dayMs[c.getString(0)] = c.getLong(1)
+                    dayLaunches[c.getString(0)] = c.getInt(2)
+                }
             }
         }
         if (dayKey != day) prune(now)
         hourKey = hour
         dayKey = day
+    }
+
+    private inline fun safely(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: SQLException) {
+            Log.e("Claustrum", "usage database", e)
+        } catch (e: IllegalStateException) {
+            Log.e("Claustrum", "usage database", e)
+        }
     }
 
     companion object {

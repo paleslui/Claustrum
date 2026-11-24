@@ -11,7 +11,7 @@ class UsageTrackerTest {
 
     @Test
     fun opensAreAppsComingToTheFront() {
-        val t = UsageTracker()
+        val t = UsageTracker(graceMs = 5 * s)
         assertTrue(t.isNewOpen("a", 0))
         t.moveTo("a", 0)
         assertFalse("already in front", t.isNewOpen("a", 1 * s))
@@ -19,6 +19,27 @@ class UsageTrackerTest {
         t.moveTo("b", 10 * s)
         assertFalse("back within the grace period", t.isNewOpen("a", 14 * s))
         assertTrue("back later", t.isNewOpen("a", 16 * s))
+    }
+
+    @Test
+    fun aReturnWithinTheGraceIsTheSameSessionEvenAfterSeveralApps() {
+        val t = UsageTracker()
+        t.moveTo("whatsapp", 0)
+        t.moveTo("camera", 10 * s)
+        t.moveTo("gallery", 30 * s)
+        assertFalse("back after a photo, 50 s later", t.isNewOpen("whatsapp", 60 * s))
+        assertTrue("a minute and more is a new open", t.isNewOpen("whatsapp", 71 * s))
+        assertEquals(60_000L, UsageTracker.GRACE_MS)
+    }
+
+    @Test
+    fun noAppInFrontAccruesNothing() {
+        val t = UsageTracker()
+        t.moveTo("a", 0)
+        assertEquals(UsageTracker.Accrued("a", 10 * s), t.moveTo(null, 10 * s))
+        assertNull(t.take(100 * s))
+        assertEquals(0, t.pending(100 * s))
+        assertFalse("back from a dream within the grace", t.isNewOpen("a", 40 * s))
     }
 
     @Test

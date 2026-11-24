@@ -26,6 +26,8 @@ object RulesStore {
 
     private val lock = Any()
     @Volatile private var cached: Rules? = null
+    /** The stored file couldn't be read; until a save while unlocked, nothing may overwrite it. */
+    @Volatile private var unreadable = false
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
 
@@ -33,6 +35,8 @@ object RulesStore {
         data object Saved : Result
         /** Loosening while locked in Strict Mode: needs the code (an unlock) first. */
         data class NeedsCode(val loosenings: List<Loosening>) : Result
+        /** The stored rules couldn't be read. While locked nothing is saved over them; unlock first. */
+        data object Unreadable : Result
     }
 
     fun get(context: Context): Rules = cached ?: synchronized(lock) {
@@ -48,6 +52,8 @@ object RulesStore {
             val before = get(context)
             val after = change(before)
             if (after == before) return Result.Saved
+            // Fail closed: whatever the file held may have been stricter than "nothing".
+            if (unreadable && Locker.isLocked(context)) return Result.Unreadable
             if (before.strict && Locker.isLocked(context)) {
                 val loosenings = Strictness.loosenings(before, after, System.currentTimeMillis())
                 if (loosenings.isNotEmpty()) return Result.NeedsCode(loosenings)
@@ -69,6 +75,7 @@ object RulesStore {
         synchronized(lock) {
             file(context).delete()
             cached = Rules()
+            unreadable = false
         }
         notifyListeners()
     }
@@ -87,8 +94,10 @@ object RulesStore {
         return try {
             RulesJson.read(String(file.readFully(), Charsets.UTF_8))
         } catch (e: Exception) {
-            // AtomicFile rules out half-written files; this would be a bug. Keep the file for a look.
+            // AtomicFile rules out half-written files, so this would be a bug. Keep a copy for a look.
             Log.e(TAG, "rules unreadable", e)
+            unreadable = true
+            runCatching { file.baseFile.copyTo(File(context.filesDir, "$FILE.unreadable"), overwrite = true) }
             Rules()
         }
     }
@@ -100,6 +109,7 @@ object RulesStore {
             out.write(RulesJson.write(rules).toByteArray(Charsets.UTF_8))
             file.finishWrite(out)
             cached = rules
+            unreadable = false
         } catch (e: IOException) {
             file.failWrite(out)
             throw e

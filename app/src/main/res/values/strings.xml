@@ -239,6 +239,7 @@
     <string name="loosen_conditions">„%1$s“ sperrt seltener</string>
     <string name="loosen_quick">Schnellsperre beendet oder verkürzt</string>
     <string name="loosen_strict">strenger Modus aus</string>
+    <string name="rules_unreadable">Die gespeicherten Regeln liessen sich nicht lesen. Solange gesperrt ist, wird nichts darüber gespeichert: zuerst mit dem Code entsperren.</string>
 
     <!-- App picker -->
     <string name="picker_title">Apps wählen</string>

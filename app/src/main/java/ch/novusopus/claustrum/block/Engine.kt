@@ -73,7 +73,10 @@ data class Verdict(
 ) {
     val blocked: Boolean get() = blocks.isNotEmpty()
 
-    /** When the app is free again: once every block has let go. Null: not foreseeable. */
+    /**
+     * When every block that holds now has let go. Another may take over
+     * then; [Engine.freeAt] follows that through. Null: not foreseeable.
+     */
     val until: ZonedDateTime?
         get() = if (blocks.isEmpty() || blocks.any { it.until == null }) null else blocks.maxOf { it.until!! }
 }
@@ -128,6 +131,39 @@ object Engine {
 
         val recheck = changes.filter { it.isAfter(now) }.minByOrNull { it.toInstant() }
         return Verdict(blocks, recheck, warnings)
+    }
+
+    private const val MAX_STEPS = 20
+
+    /**
+     * When [pkg] can next be opened, if nothing is used meanwhile: each
+     * block's end is checked in turn, so a block that hands over to another
+     * (9–12, then 12–14; a Quick Block, then a schedule) gives the later
+     * time. Null: not foreseeable (Always, or no end within a week).
+     */
+    fun freeAt(rules: Rules, pkg: String, now: ZonedDateTime, usage: UsageView, targets: Targets): ZonedDateTime? {
+        var at = now
+        repeat(MAX_STEPS) {
+            val verdict = evaluate(rules, pkg, at, projected(usage, now, at), targets, ongoing = false)
+            if (!verdict.blocked) return at
+            val next = verdict.until ?: return null
+            if (!next.isAfter(at)) return null
+            at = next
+        }
+        return null
+    }
+
+    /** [usage] as it will be at [at], with nothing used in between: hours and days that ended start from zero. */
+    private fun projected(usage: UsageView, now: ZonedDateTime, at: ZonedDateTime): UsageView {
+        if (at == now) return usage
+        val dayOver = !at.isBefore(Periods.nextDay(now))
+        val hourOver = dayOver || !at.isBefore(Periods.nextHour(now))
+        return object : UsageView {
+            private fun over(period: Period) = if (period == Period.HOUR) hourOver else dayOver
+            override fun usedMs(pkg: String, period: Period) = if (over(period)) 0 else usage.usedMs(pkg, period)
+            override fun launches(pkg: String, period: Period) = if (over(period)) 0 else usage.launches(pkg, period)
+            override fun packages() = if (dayOver) emptySet() else usage.packages()
+        }
     }
 
     /** Whether [schedule] blocks its apps right now (for new opens). For lists and the main screen. */

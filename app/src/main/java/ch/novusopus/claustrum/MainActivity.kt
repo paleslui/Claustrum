@@ -142,7 +142,11 @@ class MainActivity : Activity() {
     /** Switching Strict Mode off is loosening: refused while locked. */
     private val onStrictChanged = CompoundButton.OnCheckedChangeListener { _, checked ->
         work({ RulesStore.update(app) { it.copy(strict = checked) } to Locker.status(app) }) { (result, s) ->
-            strictNote = if (result is RulesStore.Result.NeedsCode) getString(R.string.strict_needs_code) else null
+            strictNote = when (result) {
+                RulesStore.Result.Saved -> null
+                is RulesStore.Result.NeedsCode -> getString(R.string.strict_needs_code)
+                RulesStore.Result.Unreadable -> getString(R.string.rules_unreadable)
+            }
             show(s)
         }
     }
@@ -371,7 +375,7 @@ class MainActivity : Activity() {
     private fun bannerText(s: Status, unlocked: Boolean): String? {
         val h = s.health
         val lines = buildList {
-            if (!h.guardEnabled) {
+            if (!h.guardEnabled || !h.guardRunning) {
                 add(h.offSince?.let { getString(R.string.banner_guard_off_since, dateTime(it)) } ?: getString(R.string.banner_guard_off))
             }
             val otherProblems = h.problems.filter { it != ch.novusopus.claustrum.guard.Health.Check.ACCESSIBILITY }

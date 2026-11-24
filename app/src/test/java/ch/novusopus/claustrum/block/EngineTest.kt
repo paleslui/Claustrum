@@ -218,4 +218,41 @@ class EngineTest {
         assertTrue(eval(s, pkg = "tiktok", usage = used).blocked)
         assertEquals(20 * minute, Engine.used(s, s.conditions.single(), used, targets))
     }
+
+    private fun freeAt(vararg schedules: Schedule, at: ZonedDateTime = now, usage: UsageView = UsageSnapshot(), quick: QuickBlock? = null) =
+        Engine.freeAt(Rules(schedules.toList(), quick), "insta", at, usage, targets)
+
+    @Test
+    fun freeAtFollowsABlockThatHandsOverToAnother() {
+        val morning = schedule(Condition.Time(weekdays, listOf(TimeWindow(9 * 60, 12 * 60))), id = "a")
+        val noon = schedule(Condition.Time(weekdays, listOf(TimeWindow(12 * 60, 14 * 60))), id = "b")
+        val at11 = z(23, 11)
+        assertEquals(z(23, 12), eval(morning, noon, at = at11).until)
+        assertEquals("the noon schedule takes over at 12:00", z(23, 14), freeAt(morning, noon, at = at11))
+    }
+
+    @Test
+    fun freeAtFollowsAQuickBlockIntoASchedule() {
+        val lunch = schedule(Condition.Time(weekdays, listOf(TimeWindow(11 * 60, 13 * 60))))
+        val quick = QuickBlock(setOf("insta"), z(23, 11, 30).toInstant().toEpochMilli())
+        assertEquals(z(23, 13), freeAt(lunch, at = z(23, 10, 50), quick = quick))
+    }
+
+    @Test
+    fun freeAtCountsUsageAsResetOnceItsPeriodIsOver() {
+        val s = schedule(
+            Condition.Time(weekdays, listOf(TimeWindow(9 * 60, 17 * 60))),
+            Condition.UsageLimit(10, Period.HOUR),
+        )
+        val used = UsageSnapshot(hourMs = mapOf("insta" to 12 * minute), dayMs = mapOf("insta" to 50 * minute))
+        assertEquals("the hour turns; the window alone doesn't block", z(23, 15), freeAt(s, usage = used))
+        val daily = schedule(Condition.UsageLimit(30, Period.DAY))
+        assertEquals(z(24, 0), freeAt(daily, usage = used))
+    }
+
+    @Test
+    fun freeAtIsNullWhenItNeverEnds() {
+        assertNull(freeAt(schedule(Condition.Always)))
+        assertNull(freeAt(quick = QuickBlock(setOf("insta"), null)))
+    }
 }

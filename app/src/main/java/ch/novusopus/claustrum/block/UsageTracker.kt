@@ -8,32 +8,34 @@ package ch.novusopus.claustrum.block
  * - Time accrues only while [accruing]: screen on and the keyguard gone.
  * - An open is an app coming to the front in place of another. Screen off
  *   and on again doesn't change which app is in front, so it isn't one.
- * - Coming back within [graceMs] (via Recents, a share sheet, a permission
- *   dialog) is the same session, not a new open.
+ * - Coming back to an app within [graceMs] of leaving it (Recents, a photo
+ *   taken for it, a sign-in it started, a share sheet) is the same session,
+ *   not a new open, however many apps were in between.
  */
 class UsageTracker(private val graceMs: Long = GRACE_MS) {
 
     data class Accrued(val pkg: String, val ms: Long)
 
+    /** The app in front; null: nothing countable (no app window). */
     var current: String? = null
         private set
 
     private var accruing = true
     private var accruingSince: Long? = null
-    private var left: String? = null
-    private var leftAt = 0L
+    private val leftAt = HashMap<String, Long>()
 
     /** [pkg] coming to the front at [now] would be a new open (and launch limits apply to it). */
     fun isNewOpen(pkg: String, now: Long): Boolean =
-        pkg != current && !(pkg == left && now - leftAt <= graceMs)
+        pkg != current && leftAt[pkg]?.let { now - it <= graceMs } != true
 
-    /** [pkg] is in front now. Returns what the app before it accrued since the last hand-over. */
-    fun moveTo(pkg: String, now: Long): Accrued? {
+    /** [pkg] is in front now (null: no app). Returns what the app before it accrued since the last hand-over. */
+    fun moveTo(pkg: String?, now: Long): Accrued? {
         if (pkg == current) return null
         val accrued = take(now)
-        current?.let { left = it; leftAt = now }
+        current?.let { leftAt[it] = now }
+        leftAt.entries.removeAll { now - it.value > graceMs }
         current = pkg
-        accruingSince = if (accruing) now else null
+        accruingSince = if (accruing && pkg != null) now else null
         return accrued
     }
 
@@ -59,6 +61,6 @@ class UsageTracker(private val graceMs: Long = GRACE_MS) {
     fun pending(now: Long): Long = accruingSince?.let { (now - it).coerceAtLeast(0) } ?: 0
 
     companion object {
-        const val GRACE_MS = 5_000L
+        const val GRACE_MS = 60_000L
     }
 }

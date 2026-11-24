@@ -1,9 +1,12 @@
 package ch.novusopus.claustrum.guard
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.telecom.TelecomManager
 import android.view.inputmethod.InputMethodManager
 import ch.novusopus.claustrum.block.Targets
@@ -14,7 +17,8 @@ object Apps {
 
     /**
      * Never blocked, whatever a schedule lists: Claustrum, the phone and
-     * emergency apps, the system UI, keyboards, launchers and Proton VPN.
+     * emergency apps, the system UI, the keyboard and launcher in use
+     * ([computeNeverBlock]) and Proton VPN.
      * Settings itself isn't blocked as an app either (in Phase A); its
      * sensitive pages are guarded one by one ([DetectionRules]), and Wi-Fi,
      * Bluetooth and VPN always stay reachable.
@@ -72,19 +76,31 @@ object Apps {
         if (SystemClock.elapsedRealtime() - readAt > CACHE_MS) invalidate()
     }
 
+    /**
+     * Any app can declare itself a launcher, a dialer or a keyboard, so only
+     * the ones in use are exempt: the default launcher, the default phone app
+     * and the current keyboard, plus those that came with the system. A
+     * third-party launcher that isn't the default is blocked like any app.
+     */
     private fun computeNeverBlock(context: Context): Set<String> {
+        val pm = context.packageManager
         val dynamic = mutableSetOf(context.packageName)
-        // Every launcher (Recents and the home screen are part of it).
-        dynamic += query(context, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-        // The phone app, whichever is set as the default.
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        // With no default chosen this is Android's chooser ("android"), which is on the list anyway.
+        pm.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName?.let(dynamic::add)
+        dynamic += query(context, home, systemOnly = true)
         context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage?.let(dynamic::add)
-        dynamic += query(context, Intent(Intent.ACTION_DIAL))
-        // Keyboards: blocking one would leave nothing to type with.
-        context.getSystemService(InputMethodManager::class.java)?.enabledInputMethodList?.forEach { dynamic += it.packageName }
+        dynamic += query(context, Intent(Intent.ACTION_DIAL), systemOnly = true)
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?.let(ComponentName::unflattenFromString)?.packageName?.let(dynamic::add)
+        context.getSystemService(InputMethodManager::class.java)?.enabledInputMethodList
+            ?.filter { (it.serviceInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 }
+            ?.forEach { dynamic += it.packageName }
         return NEVER_BLOCK + dynamic
     }
 
-    private fun query(context: Context, intent: Intent): Set<String> =
+    private fun query(context: Context, intent: Intent, systemOnly: Boolean = false): Set<String> =
         context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+            .filter { !systemOnly || (it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 }
             .mapTo(mutableSetOf()) { it.activityInfo.packageName }
 }

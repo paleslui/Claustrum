@@ -63,7 +63,7 @@ class HealthActivity : Activity() {
     private fun render(s: Status) {
         val h = s.health
         val lines = buildList {
-            if (!h.guardEnabled) add(getString(R.string.banner_guard_off))
+            if (!h.guardEnabled || !h.guardRunning) add(getString(R.string.banner_guard_off))
             h.gap?.let { add(getString(R.string.banner_gap, time(it.first), time(it.last))) }
             if (!s.dnsIntact && s.host != null) add(getString(R.string.banner_dns, s.host))
         }

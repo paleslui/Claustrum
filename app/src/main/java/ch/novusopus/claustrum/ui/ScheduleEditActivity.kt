@@ -341,6 +341,7 @@ class ScheduleEditActivity : Activity() {
                 when (it) {
                     RulesStore.Result.Saved -> finish()
                     is RulesStore.Result.NeedsCode -> message.note(Texts.needsCode(this, it.loosenings))
+                    RulesStore.Result.Unreadable -> message.note(getString(R.string.rules_unreadable))
                 }
             }.onFailure { message.note(getString(R.string.unexpected_error)) }
         }

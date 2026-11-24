@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -74,6 +75,8 @@ class ClaustrumGuard : AccessibilityService() {
 
     private val main = Handler(Looper.getMainLooper())
     private val tracker = UsageTracker()
+    // A picture-in-picture window accrues time on its own (it can't be covered by the block screen, but it counts).
+    private val pipTracker = UsageTracker()
     private lateinit var store: Store
     private lateinit var usage: Usage
     private var self = ""
@@ -93,9 +96,11 @@ class ClaustrumGuard : AccessibilityService() {
     private val recheck = Runnable { evaluate() }
     private val tick = object : Runnable {
         override fun run() {
-            flush()
+            safely("tick") {
+                flush()
+                noteSeen(force = false)
+            }
             evaluate()
-            noteSeen(force = false)
             main.postDelayed(this, TICK_MS)
         }
     }
@@ -120,9 +125,9 @@ class ClaustrumGuard : AccessibilityService() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> setInteractive(false)
+                Intent.ACTION_SCREEN_OFF, Intent.ACTION_DREAMING_STARTED -> setInteractive(false)
                 Intent.ACTION_USER_PRESENT -> setInteractive(true)
-                Intent.ACTION_SCREEN_ON -> setInteractive(!getSystemService(KeyguardManager::class.java).isKeyguardLocked)
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_DREAMING_STOPPED -> setInteractive(usable())
             }
         }
     }
@@ -150,6 +155,8 @@ class ClaustrumGuard : AccessibilityService() {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_DREAMING_STARTED)
+            addAction(Intent.ACTION_DREAMING_STOPPED)
         }, RECEIVER_NOT_EXPORTED)
         registerReceiver(packageReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -158,9 +165,9 @@ class ClaustrumGuard : AccessibilityService() {
             addDataScheme("package")
         }, RECEIVER_NOT_EXPORTED)
 
-        interactive = getSystemService(PowerManager::class.java).isInteractive &&
-            !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        interactive = usable()
         tracker.setAccruing(interactive, elapsed())
+        pipTracker.setAccruing(interactive, elapsed())
         running = true
         Notifier.cancelGuardOff(this)
         if (interactive) main.post(tick)
@@ -170,6 +177,8 @@ class ClaustrumGuard : AccessibilityService() {
         if (!running) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                // In case a screen broadcast went missing: windows are changing, so look again.
+                if (!interactive && usable()) setInteractive(true)
                 event.className?.let { classes[event.windowId] = it.toString() }
                 stateTexts[event.windowId] = event.text.mapNotNull { it?.toString() }
                 evaluateSoon(0)
@@ -199,8 +208,10 @@ class ClaustrumGuard : AccessibilityService() {
     private fun shutdown() {
         if (!running) return
         running = false
-        flush()
-        noteSeen(force = true)
+        safely("shutdown") {
+            flush()
+            noteSeen(force = true)
+        }
         main.removeCallbacksAndMessages(null)
         store.unregister(prefsListener)
         RulesStore.removeListener(rulesListener)
@@ -224,7 +235,10 @@ class ClaustrumGuard : AccessibilityService() {
     private fun setInteractive(on: Boolean) {
         if (!running || on == interactive) return
         interactive = on
-        record(tracker.setAccruing(on, elapsed()))
+        safely("screen") {
+            record(tracker.setAccruing(on, elapsed()))
+            record(pipTracker.setAccruing(on, elapsed()))
+        }
         main.removeCallbacks(tick)
         main.removeCallbacks(recheck)
         if (on) main.post(tick) else noteSeen(force = true)
@@ -235,7 +249,9 @@ class ClaustrumGuard : AccessibilityService() {
      * bounced), then the apps on screen (a blocked one gets the block
      * screen), then the bookkeeping for the app in front.
      */
-    private fun evaluate() {
+    private fun evaluate() = safely("evaluate") { evaluateNow() }
+
+    private fun evaluateNow() {
         main.removeCallbacks(recheck)
         if (!running || !interactive) return
         val wins = appWindows()
@@ -264,18 +280,29 @@ class ClaustrumGuard : AccessibilityService() {
             }
         }
 
-        val front = wins.firstOrNull { it.window?.isInPictureInPictureMode != true }?.pkg ?: return
+        val pip = wins.firstOrNull { it.window?.isInPictureInPictureMode == true }?.pkg
+        if (pip != pipTracker.current) record(pipTracker.moveTo(pip, nowMs))
+        val front = wins.firstOrNull { it.window?.isInPictureInPictureMode != true }?.pkg
+        if (front == null) {
+            // No app in front (a dream, a system screen): nothing accrues.
+            record(tracker.moveTo(null, nowMs))
+            return
+        }
         val isNew = tracker.isNewOpen(front, nowMs)
         var next: ZonedDateTime? = null
         if (locked) {
             val rules = RulesStore.get(this)
             val targets = Apps.targets(this)
-            val counts = usage.snapshot(now, tracker.current, tracker.pending(nowMs))
+            val live = buildMap {
+                tracker.current?.let { put(it, tracker.pending(nowMs)) }
+                pipTracker.current?.let { put(it, (get(it) ?: 0) + pipTracker.pending(nowMs)) }
+            }
+            val counts = usage.snapshot(now, live)
             for (pkg in wins.map { it.pkg }.distinct()) {
                 // Only the app in front can be a fresh open; split-screen partners are already open.
                 val verdict = Engine.evaluate(rules, pkg, now, counts, targets, ongoing = pkg != front || !isNew)
                 if (verdict.blocked) {
-                    block(pkg, verdict, now)
+                    block(pkg, verdict, now, Engine.freeAt(rules, pkg, now, counts, targets))
                     return
                 }
                 next = earliest(next, verdict.recheckAt)
@@ -345,7 +372,11 @@ class ClaustrumGuard : AccessibilityService() {
      */
     private fun bounce(screen: Screen) {
         val nowMs = elapsed()
-        if (nowMs - bouncedAt < BOUNCE_GAP_MS) return
+        if (nowMs - bouncedAt < BOUNCE_GAP_MS) {
+            // Still there once the gap is over: bounce again then, events or not.
+            main.postDelayed(recheck, BOUNCE_GAP_MS - (nowMs - bouncedAt) + 50)
+            return
+        }
         bouncedAt = nowMs
         performGlobalAction(GLOBAL_ACTION_BACK)
         main.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 150)
@@ -356,16 +387,20 @@ class ClaustrumGuard : AccessibilityService() {
         if (Inspector.enabled(this)) Inspector.log("zurück + Startbildschirm: ${screen.label}")
     }
 
-    private fun block(pkg: String, verdict: Verdict, now: ZonedDateTime) {
+    private fun block(pkg: String, verdict: Verdict, now: ZonedDateTime, freeAt: ZonedDateTime?) {
         val nowMs = elapsed()
-        // The block screen is on its way; the events in between change nothing.
-        if (pkg == blockedPkg && nowMs - blockedAt < REBLOCK_GAP_MS) return
+        // The block screen is on its way; the events in between change nothing. But if the app is
+        // still (or again) in front once the gap is over, block again then, events or not.
+        if (pkg == blockedPkg && nowMs - blockedAt < REBLOCK_GAP_MS) {
+            main.postDelayed(recheck, REBLOCK_GAP_MS - (nowMs - blockedAt) + 50)
+            return
+        }
         val again = pkg == blockedPkg && nowMs - blockedAt < REPEAT_BLOCK_MS
         blockedPkg = pkg
         blockedAt = nowMs
         usage.addBlocked(pkg, now)
         val lines = BlockText.lines(this, verdict.blocks, now)
-        val until = verdict.until?.let { BlockText.at(this, it, now) }
+        val until = freeAt?.let { BlockText.at(this, it, now) }
         val shown = try {
             startActivity(BlockActivity.intent(this, pkg, Apps.label(this, pkg), lines, until))
             true
@@ -406,7 +441,10 @@ class ClaustrumGuard : AccessibilityService() {
         usage.addTime(accrued.pkg, to.minusMillis(accrued.ms), to)
     }
 
-    private fun flush() = record(tracker.take(elapsed()))
+    private fun flush() {
+        record(tracker.take(elapsed()))
+        record(pipTracker.take(elapsed()))
+    }
 
     /**
      * Notes when the guard runs, to tell afterwards whether it was off: a
@@ -425,6 +463,7 @@ class ClaustrumGuard : AccessibilityService() {
             }
         }
         store.guardOffSince = null
+        store.guardMissingAt = null
         store.guardBoot = boot
         store.guardSeenAt = now
         seenAt = elapsed()
@@ -438,6 +477,23 @@ class ClaustrumGuard : AccessibilityService() {
     }
 
     private fun elapsed() = SystemClock.elapsedRealtime()
+
+    /** Screen on and the keyguard gone. */
+    private fun usable() = getSystemService(PowerManager::class.java).isInteractive &&
+        !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    /**
+     * The guard must outlive anything one look can throw (a full disk, a
+     * window gone mid-read): a crash would take it down until Android
+     * rebinds it, with growing pauses.
+     */
+    private inline fun safely(what: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: RuntimeException) {
+            Log.e("Claustrum", "guard: $what failed", e)
+        }
+    }
 
     private fun earliest(a: ZonedDateTime?, b: ZonedDateTime?) = when {
         a == null -> b

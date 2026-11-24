@@ -58,8 +58,8 @@ wall counts: windows follow it, the skipped hour in spring doesn't exist, and
 the hour that repeats in autumn is two separate hours for hourly limits.
 
 **Erlaubt-Liste (allowlist mode):** per schedule, "Alle Apps ausser den
-gewählten". Every launchable app that isn't listed is blocked, including apps
-installed later.
+gewählten". Every app with a launcher icon that isn't listed is blocked,
+including apps installed later.
 
 **Quick Block:** block selected apps now, for 30 minutes to 4 hours, until a
 time, or indefinitely.
@@ -77,18 +77,22 @@ in front), a notification warns you.
 - **Time** counts only while the screen is on and the phone is unlocked, for
   the app in front.
 - **An open** is an app coming to the front in place of another. Coming back
-  within 5 seconds (Recents, a share sheet, a permission dialog) is the same
-  session. Screen off and on again isn't an open.
+  to an app within a minute of leaving it (via Recents, after a photo or a
+  sign-in it started, from a share sheet) is the same session, however many
+  apps were in between. Screen off and on again isn't an open.
+- A **picture-in-picture** window counts as well, on its own.
 - Counters are kept per app and local hour in a database in app-private
   storage. They survive restarts and reboots and are kept for 60 days.
   Nothing leaves the phone.
 
 ### Never blocked
 
-Whatever a schedule lists: Claustrum itself, the phone and dialer apps
-(including the default dialer), emergency information and cell broadcasts,
-every launcher (home screen and Recents), keyboards, the system UI, the
-package installer and permission dialogs, Proton VPN, and Settings. Settings
+Whatever a schedule lists: Claustrum itself, the phone app (the default one
+and the system's), emergency information and cell broadcasts, the launcher
+(home screen and Recents: the default one and the system's), the keyboard
+(the current one and the system's), the system UI, the package installer and
+permission dialogs, Proton VPN, and Settings. Any app can claim to be a
+launcher or a keyboard, so other ones are blockable like any app. Settings
 isn't blocked as an app. Only the pages below are guarded, and Wi-Fi,
 Bluetooth and VPN always stay reachable.
 
@@ -112,7 +116,8 @@ blocks only while all of its conditions hold, so every extra condition makes
 it block less often ("Always" plus "Sundays 03:00–03:01" almost never blocks).
 Names and icons can always be changed.
 
-The rule behind the table: a change is accepted while locked only if
+If the stored rules ever can't be read, nothing is saved over them while
+locked; unlock first. The rule behind the table: a change is accepted while locked only if
 whenever the old rules would block an app, the new ones would too
 (`block/Strictness.kt`, unit-tested). Every change, from any screen, goes
 through that one check.
@@ -342,9 +347,12 @@ It's friction, not a vault. Things Claustrum can't stop in Guard mode:
   device-owner mode can block adding them.
 - **Detection depends on how Settings looks.** A screen the rules don't
   recognise isn't guarded. Calibrate with the Inspector after big updates.
-- **Picture-in-picture**: a blocked app already floating in a PiP window
-  keeps running there until closed. Background audio of a blocked app keeps
-  playing.
+- **Picture-in-picture and overlays**: a blocked app already floating in a
+  PiP window keeps running there until it's closed. Its time counts, so a
+  usage limit still runs out, and the next open is blocked. Floating overlays
+  (chat heads, floating players) aren't covered either, and background audio
+  of a blocked app keeps playing.
+- **Apps without a launcher icon** aren't covered by allowlist mode.
 - **The NextDNS dashboard.** Claustrum enforces the hostname, not what the
   profile blocks. Anyone logged in at my.nextdns.io can unblock YouTube in
   seconds. Make the NextDNS account password random, write it on the code paper,

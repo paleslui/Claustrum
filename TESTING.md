@@ -128,10 +128,16 @@ it lets go when it should. "Zum Startbildschirm" and Back both go home.
       5 minutes, on again: the minutes off didn't count.
 - [ ] **Usage per day**: "Tageskontingent aufgebraucht, wieder ab
       Mitternacht".
-- [ ] **Opens per hour**: limit 3. Open and leave the app three times
-      (wait more than 5 s in between, outside the app). The fourth open shows
+- [ ] **Opens per hour**: limit 3. Open and leave the app three times, each
+      time staying out of it for more than a minute. The fourth open shows
       "3/3 Öffnungen in dieser Stunde". While the third session is still
       open it isn't interrupted.
+- [ ] **Coming back is no new open**: open the app, switch to the camera,
+      take a photo, come back within a minute: the count didn't go up.
+- [ ] **Quick switch back**: with the block screen showing, use the
+      quick-switch gesture (or Recents) to jump straight back into the
+      blocked app, several times: it's covered again within about two
+      seconds each time.
 - [ ] **Always**: blocked, "Dauerhaft gesperrt".
 - [ ] **Combined (AND)**: a time window plus 1 min/hour. Outside the window
       the app is free however long it's used. Inside, it's free for a minute,
@@ -145,6 +151,10 @@ it lets go when it should. "Zum Startbildschirm" and Back both go home.
 - [ ] **Quick Block** for 30 minutes: blocked, "Schnellsperre bis HH:MM";
       released at that time. "Unbefristet": blocked until stopped.
 - [ ] **Split screen** with a blocked app in either half: block screen.
+- [ ] **Picture-in-picture**: a video app with a 2 min/hour limit, played in
+      PiP for 2 minutes. Opening it full screen afterwards is blocked.
+- [ ] **Launchers**: a second, third-party launcher (not the default) can be
+      picked and blocked; the default launcher can't be picked.
 - [ ] **Unlocked**: nothing is blocked, nothing bounces; usage still counts
       (check after relocking with a usage limit).
 

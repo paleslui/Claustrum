@@ -89,6 +89,11 @@ class Store(context: Context) {
         get() = prefs.getLong(GUARD_OFF, 0).takeIf { it > 0 }
         set(value) = edit { if (value == null) remove(GUARD_OFF) else putLong(GUARD_OFF, value) }
 
+    /** Wall time the guard was first seen switched on but not running; cleared when it connects. */
+    var guardMissingAt: Long?
+        get() = prefs.getLong(GUARD_MISSING, 0).takeIf { it > 0 }
+        set(value) = edit { if (value == null) remove(GUARD_MISSING) else putLong(GUARD_MISSING, value) }
+
     /** The last stretch without the guard (wall times), until acknowledged on the health screen. */
     var guardGap: LongRange?
         get() = if (prefs.contains(GAP_FROM)) prefs.getLong(GAP_FROM, 0)..prefs.getLong(GAP_TO, 0) else null
@@ -156,6 +161,7 @@ class Store(context: Context) {
         const val GUARD_BOOT = "guard.boot"
         const val GUARD_SEEN = "guard.seen"
         const val GUARD_OFF = "guard.off"
+        const val GUARD_MISSING = "guard.missing"
         const val GAP_FROM = "guard.gap.from"
         const val GAP_TO = "guard.gap.to"
         const val INSPECTOR = "inspector"
