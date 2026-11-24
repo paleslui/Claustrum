@@ -33,6 +33,9 @@ import ch.novusopus.claustrum.guard.Notifier
 import ch.novusopus.claustrum.guard.RulesStore
 import ch.novusopus.claustrum.ui.HealthActivity
 import ch.novusopus.claustrum.ui.HealthRows
+import ch.novusopus.claustrum.ui.InspectorActivity
+import ch.novusopus.claustrum.ui.QuickBlockActivity
+import ch.novusopus.claustrum.ui.SchedulesActivity
 import ch.novusopus.claustrum.ui.Texts
 import java.text.DateFormat
 import java.time.Instant
@@ -163,7 +166,11 @@ class MainActivity : Activity() {
         confirmBack.setOnClickListener { go(Screen.CODE_SHOW) }
         banner.setOnClickListener { startActivity(Intent(this, HealthActivity::class.java)) }
         applyAgain.setOnClickListener { onApplyAgain() }
+        findViewById<Button>(R.id.navSchedules).setOnClickListener { startActivity(Intent(this, SchedulesActivity::class.java)) }
+        findViewById<Button>(R.id.navQuick).setOnClickListener { startActivity(Intent(this, QuickBlockActivity::class.java)) }
         findViewById<Button>(R.id.navHealth).setOnClickListener { startActivity(Intent(this, HealthActivity::class.java)) }
+        navInspector.setOnClickListener { startActivity(Intent(this, InspectorActivity::class.java)) }
+        navInspector.visibility = if (Inspector.available(this)) View.VISIBLE else View.GONE
         unlockButton.setOnClickListener { onUnlock() }
         relockButton.setOnClickListener { onRelock() }
         strictSwitch.setOnCheckedChangeListener(onStrictChanged)
