@@ -3,6 +3,8 @@ package ch.novusopus.claustrum.ui
 import android.content.Context
 import ch.novusopus.claustrum.R
 import ch.novusopus.claustrum.block.Condition
+import ch.novusopus.claustrum.block.Extra
+import ch.novusopus.claustrum.block.LatLon
 import ch.novusopus.claustrum.block.Loosening
 import ch.novusopus.claustrum.block.Period
 import ch.novusopus.claustrum.block.Schedule
@@ -28,7 +30,30 @@ object Texts {
         is Condition.UsageLimit -> context.getString(R.string.cond_usage_summary, minutes(c.minutes), period(context, c.period))
         is Condition.LaunchLimit ->
             context.resources.getQuantityString(R.plurals.cond_launches_summary, c.count, c.count, period(context, c.period))
+        is Condition.Place -> unknown(
+            context,
+            context.getString(if (c.inside) R.string.cond_place_inside else R.string.cond_place_outside, distance(c.radiusM), coordinates(c.center)),
+            c.unknownHolds,
+        )
+        is Condition.Wifi -> unknown(
+            context,
+            context.getString(R.string.cond_wifi_summary, c.ssids.sorted().joinToString(", ") { "„$it“" }),
+            c.unknownHolds,
+        )
     }
+
+    private fun unknown(context: Context, text: String, holds: Boolean) =
+        if (holds) "$text ${context.getString(R.string.cond_unknown_holds)}" else text
+
+    /** "250 m", "1.5 km". */
+    fun distance(m: Int): String = when {
+        m < 1000 -> "$m m"
+        m % 1000 == 0 -> "${m / 1000} km"
+        else -> String.format(Locale.ROOT, "%.1f km", m / 1000.0)
+    }
+
+    /** "47.37790, 8.54030": five decimals, about a metre. */
+    fun coordinates(p: LatLon): String = String.format(Locale.ROOT, "%.5f, %.5f", p.lat, p.lon)
 
     fun period(context: Context, p: Period) = context.getString(if (p == Period.HOUR) R.string.per_hour else R.string.per_day)
 
@@ -66,8 +91,22 @@ object Texts {
         is Loosening.ScheduleDisabled -> context.getString(R.string.loosen_disabled, l.name)
         is Loosening.FewerApps -> context.getString(R.string.loosen_apps, l.name)
         is Loosening.WeakerConditions -> context.getString(R.string.loosen_conditions, l.name)
+        is Loosening.FewerSites -> context.getString(R.string.loosen_sites, l.name)
+        is Loosening.LaunchUnblocked -> context.getString(R.string.loosen_launch, l.name)
+        is Loosening.NotificationsUnblocked -> context.getString(R.string.loosen_notifications, l.name)
+        is Loosening.ExtraOff -> context.getString(R.string.loosen_extra, context.getString(extra(l.extra)))
         Loosening.QuickBlockWeakened -> context.getString(R.string.loosen_quick)
         Loosening.StrictModeOff -> context.getString(R.string.loosen_strict)
+    }
+
+    fun extra(e: Extra) = when (e) {
+        Extra.INSTALL -> R.string.extra_install
+        Extra.UNINSTALL -> R.string.extra_uninstall
+        Extra.RECENTS -> R.string.extra_recents
+        Extra.SETTINGS -> R.string.extra_settings
+        Extra.COOLDOWN -> R.string.extra_cooldown
+        Extra.CHARGER -> R.string.extra_charger
+        Extra.OUTSIDE_SCHEDULES -> R.string.extra_outside
     }
 
     fun needsCode(context: Context, loosenings: List<Loosening>) =

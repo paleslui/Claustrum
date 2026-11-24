@@ -210,7 +210,7 @@ class ScheduleEditActivity : Activity() {
         is Condition.LaunchLimit -> editLimit(getString(R.string.cond_launches), getString(R.string.dlg_count), condition.count, condition.period) { n, p ->
             done(Condition.LaunchLimit(n, p))
         }
-        Condition.Always -> done(condition)
+        Condition.Always, is Condition.Place, is Condition.Wifi -> done(condition)
     }
 
     private fun editTime(start: Condition.Time, done: (Condition) -> Unit) {

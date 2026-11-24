@@ -3,12 +3,15 @@ package ch.novusopus.claustrum.block
 import java.time.Instant
 import java.time.ZonedDateTime
 
-/** Usage so far in the current hour and day, per app, including the app in front right now. */
+/**
+ * Usage so far in the current hour and day, per app (package) and per
+ * counted site ([Sites.key]), including what's in front right now.
+ */
 interface UsageView {
     fun usedMs(pkg: String, period: Period): Long
     fun launches(pkg: String, period: Period): Int
 
-    /** Every app with any use or open today. */
+    /** Every app or site with any use or open today. */
     fun packages(): Set<String>
 }
 
@@ -29,15 +32,43 @@ data class UsageSnapshot(
 }
 
 /**
+ * Where the phone is, for location and Wi-Fi conditions.
+ * @property location a recent fix; null: unknown.
+ * @property wifi the names of the Wi-Fi networks connected to (empty: none); null: unknown.
+ */
+data class Surroundings(val location: LatLon? = null, val wifi: Set<String>? = null)
+
+/** What may be blocked: an app, or a page in a supported browser. */
+sealed interface Subject {
+    data class App(val pkg: String) : Subject
+
+    /** A page: [host] from the address bar (null: none readable), [texts] the address bar's text and the title, for keywords. */
+    data class Page(val host: String?, val texts: List<String>) : Subject
+}
+
+/**
  * Which apps a schedule applies to. [neverBlock] wins over every list
  * (Claustrum, phone, launcher, Proton VPN, …). An allowlist schedule applies
- * to every [launchable] app that isn't listed.
+ * to every [launchable] app that isn't listed. [unsupportedBrowsers] are
+ * the browsers whose address Claustrum can't read.
  */
-class Targets(private val launchable: Set<String>, val neverBlock: Set<String>) {
-    fun includes(schedule: Schedule, pkg: String): Boolean = when {
-        pkg in neverBlock -> false
-        schedule.mode == TargetMode.BLOCK_LISTED -> pkg in schedule.apps
-        else -> pkg !in schedule.apps && pkg in launchable
+class Targets(
+    private val launchable: Set<String>,
+    val neverBlock: Set<String>,
+    private val unsupportedBrowsers: Set<String> = emptySet(),
+) {
+    /** [schedule] applies to [key]: an app's package, or a counted site ([Sites.key]). */
+    fun includes(schedule: Schedule, key: String): Boolean = when {
+        Sites.isKey(key) -> Sites.matchesAny(schedule.sites, Sites.siteOf(key))
+        key in neverBlock -> false
+        schedule.blockUnsupportedBrowsers && key in unsupportedBrowsers -> true
+        schedule.mode == TargetMode.BLOCK_LISTED -> key in schedule.apps
+        else -> key !in schedule.apps && key in launchable
+    }
+
+    fun applies(schedule: Schedule, subject: Subject): Boolean = when (subject) {
+        is Subject.App -> includes(schedule, subject.pkg)
+        is Subject.Page -> Sites.pageMatches(schedule, subject.host, subject.texts)
     }
 }
 
@@ -49,6 +80,10 @@ sealed interface Reason {
     data class Window(val until: ZonedDateTime?) : Reason
     data class UsageUsedUp(val minutes: Int, val period: Period, val resetsAt: ZonedDateTime) : Reason
     data class LaunchesUsedUp(val used: Int, val limit: Int, val period: Period, val resetsAt: ZonedDateTime) : Reason
+    /** At (or away from) the place; [known] false: no location, and the condition counts as met. */
+    data class AtPlace(val inside: Boolean, val known: Boolean) : Reason
+    /** On the Wi-Fi network [ssid]; null: unknown, and the condition counts as met. */
+    data class OnWifi(val ssid: String?) : Reason
 }
 
 /** One schedule (or the Quick Block, [scheduleId] null) that blocks an app right now. */
@@ -82,22 +117,24 @@ data class Verdict(
 }
 
 /**
- * Decides whether an app is blocked. Pure: everything it needs is passed in.
- * Schedules may overlap; the app is blocked if any of them blocks it.
+ * Decides whether an app or a page is blocked, and whether an app's
+ * notifications are. Pure: everything it needs is passed in. Schedules may
+ * overlap; something is blocked if any of them blocks it.
  */
 object Engine {
 
     /**
-     * @param ongoing the app is already in front and its open was counted
-     *   (it was allowed when it opened). Launch limits refuse only new opens.
+     * @param ongoing the app (or site) is already in front and its open was
+     *   counted (it was allowed when it opened). Launch limits refuse only new opens.
      */
     fun evaluate(
         rules: Rules,
-        pkg: String,
+        subject: Subject,
         now: ZonedDateTime,
         usage: UsageView,
         targets: Targets,
         ongoing: Boolean,
+        env: Surroundings = Surroundings(),
     ): Verdict {
         val blocks = mutableListOf<Block>()
         val changes = mutableListOf<ZonedDateTime>()
@@ -105,25 +142,20 @@ object Engine {
         val nowMs = now.toInstant().toEpochMilli()
 
         val quick = rules.quickBlock
-        if (quick != null && quick.isActive(nowMs) && pkg in quick.apps && pkg !in targets.neverBlock) {
+        if (subject is Subject.App && quick != null && quick.isActive(nowMs) &&
+            subject.pkg in quick.apps && subject.pkg !in targets.neverBlock
+        ) {
             val until = quick.untilMs?.let { Instant.ofEpochMilli(it).atZone(now.zone) }
             blocks += Block(null, "", "", false, listOf(Reason.Quick(until)), until)
             until?.let(changes::add)
         }
 
         for (schedule in rules.schedules) {
-            if (!schedule.enabled || !targets.includes(schedule, pkg)) continue
-            val states = conditionsOf(schedule).map { state(it, schedule, now, usage, targets, ongoing) }
+            if (!schedule.enabled || !schedule.blockLaunch || !targets.applies(schedule, subject)) continue
+            val states = conditionsOf(schedule).map { state(it, schedule, now, usage, targets, ongoing, env) }
             states.mapNotNullTo(changes) { it.changeAt }
             if (states.all { it.holds }) {
-                blocks += Block(
-                    scheduleId = schedule.id,
-                    name = schedule.name,
-                    icon = schedule.icon,
-                    allowList = schedule.mode == TargetMode.ALLOW_LISTED,
-                    reasons = states.mapNotNull { it.reason },
-                    until = states.mapNotNull { it.releaseAt }.minByOrNull { it.toInstant() },
-                )
+                blocks += blockOf(schedule, states)
             } else {
                 warningFor(schedule, states)?.let(warnings::add)
             }
@@ -133,18 +165,58 @@ object Engine {
         return Verdict(blocks, recheck, warnings)
     }
 
+    /** [evaluate] for an app. */
+    fun evaluate(
+        rules: Rules,
+        pkg: String,
+        now: ZonedDateTime,
+        usage: UsageView,
+        targets: Targets,
+        ongoing: Boolean,
+        env: Surroundings = Surroundings(),
+    ): Verdict = evaluate(rules, Subject.App(pkg), now, usage, targets, ongoing, env)
+
+    /**
+     * The schedule that silences [pkg]'s notifications right now, if any:
+     * one with "block notifications" that applies to the app and whose
+     * conditions all hold. A used-up launch limit counts as holding.
+     */
+    fun silencing(
+        rules: Rules,
+        pkg: String,
+        now: ZonedDateTime,
+        usage: UsageView,
+        targets: Targets,
+        env: Surroundings = Surroundings(),
+    ): Block? {
+        for (schedule in rules.schedules) {
+            if (!schedule.enabled || !schedule.blockNotifications || !targets.includes(schedule, pkg)) continue
+            val states = conditionsOf(schedule).map { state(it, schedule, now, usage, targets, ongoing = false, env) }
+            if (states.all { it.holds }) return blockOf(schedule, states)
+        }
+        return null
+    }
+
     private const val MAX_STEPS = 20
 
     /**
-     * When [pkg] can next be opened, if nothing is used meanwhile: each
-     * block's end is checked in turn, so a block that hands over to another
-     * (9–12, then 12–14; a Quick Block, then a schedule) gives the later
-     * time. Null: not foreseeable (Always, or no end within a week).
+     * When [subject] can next be opened, if nothing is used meanwhile and
+     * the surroundings stay as they are: each block's end is checked in
+     * turn, so a block that hands over to another (9–12, then 12–14; a
+     * Quick Block, then a schedule) gives the later time. Null: not
+     * foreseeable (Always, a place, or no end within a week).
      */
-    fun freeAt(rules: Rules, pkg: String, now: ZonedDateTime, usage: UsageView, targets: Targets): ZonedDateTime? {
+    fun freeAt(
+        rules: Rules,
+        subject: Subject,
+        now: ZonedDateTime,
+        usage: UsageView,
+        targets: Targets,
+        env: Surroundings = Surroundings(),
+    ): ZonedDateTime? {
         var at = now
         repeat(MAX_STEPS) {
-            val verdict = evaluate(rules, pkg, at, projected(usage, now, at), targets, ongoing = false)
+            val verdict = evaluate(rules, subject, at, projected(usage, now, at), targets, ongoing = false, env)
             if (!verdict.blocked) return at
             val next = verdict.until ?: return null
             if (!next.isAfter(at)) return null
@@ -152,6 +224,15 @@ object Engine {
         }
         return null
     }
+
+    fun freeAt(
+        rules: Rules,
+        pkg: String,
+        now: ZonedDateTime,
+        usage: UsageView,
+        targets: Targets,
+        env: Surroundings = Surroundings(),
+    ): ZonedDateTime? = freeAt(rules, Subject.App(pkg), now, usage, targets, env)
 
     /** [usage] as it will be at [at], with nothing used in between: hours and days that ended start from zero. */
     private fun projected(usage: UsageView, now: ZonedDateTime, at: ZonedDateTime): UsageView {
@@ -166,11 +247,17 @@ object Engine {
         }
     }
 
-    /** Whether [schedule] blocks its apps right now (for new opens). For lists and the main screen. */
-    fun isBlocking(schedule: Schedule, now: ZonedDateTime, usage: UsageView, targets: Targets): Boolean =
-        schedule.enabled && conditionsOf(schedule).all { state(it, schedule, now, usage, targets, ongoing = false).holds }
+    /** Whether [schedule]'s conditions all hold right now (for new opens). For lists, widgets and the main screen. */
+    fun isBlocking(
+        schedule: Schedule,
+        now: ZonedDateTime,
+        usage: UsageView,
+        targets: Targets,
+        env: Surroundings = Surroundings(),
+    ): Boolean = schedule.enabled &&
+        conditionsOf(schedule).all { state(it, schedule, now, usage, targets, ongoing = false, env).holds }
 
-    /** Minutes/opens used and left of each limit, for the schedule list. */
+    /** Milliseconds used (usage limit) or opens (launch limit) so far, for lists and the widget. */
     fun used(schedule: Schedule, condition: Condition, usage: UsageView, targets: Targets): Long = when (condition) {
         is Condition.UsageLimit -> usedMs(schedule, condition.period, usage, targets)
         is Condition.LaunchLimit -> launches(schedule, condition.period, usage, targets).toLong()
@@ -179,9 +266,18 @@ object Engine {
 
     private fun conditionsOf(schedule: Schedule) = schedule.conditions.ifEmpty { listOf(Condition.Always) }
 
+    private fun blockOf(schedule: Schedule, states: List<State>) = Block(
+        scheduleId = schedule.id,
+        name = schedule.name,
+        icon = schedule.icon,
+        allowList = schedule.mode == TargetMode.ALLOW_LISTED,
+        reasons = states.mapNotNull { it.reason },
+        until = states.mapNotNull { it.releaseAt }.minByOrNull { it.toInstant() },
+    )
+
     /**
-     * @property releaseAt while it holds: when it stops (null: never).
-     * @property changeAt when it may next switch, for the recheck timer.
+     * @property releaseAt while it holds: when it stops (null: not foreseeable).
+     * @property changeAt when it may next switch on its own, for the recheck timer.
      * @property runsOutAt a usage limit not yet reached: when it will be, if the app stays in front.
      */
     private class State(
@@ -200,6 +296,7 @@ object Engine {
         usage: UsageView,
         targets: Targets,
         ongoing: Boolean,
+        env: Surroundings,
     ): State = when (condition) {
         Condition.Always -> State(true, Reason.Always, null, null)
 
@@ -232,6 +329,19 @@ object Engine {
                 releaseAt = reset,
                 changeAt = if (reached) reset else null,
             )
+        }
+
+        // Places and networks change when the phone moves, not at a time: the guard re-looks when they do.
+        is Condition.Place -> {
+            val here = env.location
+            val holds = if (here == null) condition.unknownHolds else Geo.inside(here, condition.center, condition.radiusM) == condition.inside
+            State(holds, Reason.AtPlace(condition.inside, known = here != null), null, null)
+        }
+
+        is Condition.Wifi -> {
+            val connected = env.wifi
+            val holds = if (connected == null) condition.unknownHolds else connected.any { it in condition.ssids }
+            State(holds, Reason.OnWifi(connected?.firstOrNull { it in condition.ssids }), null, null)
         }
     }
 

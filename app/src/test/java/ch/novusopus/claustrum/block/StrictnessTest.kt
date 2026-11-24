@@ -1,6 +1,7 @@
 package ch.novusopus.claustrum.block
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek.FRIDAY
@@ -155,4 +156,94 @@ class StrictnessTest {
         assertTrue(Loosening.FewerApps("Social") in found)
         assertTrue(Loosening.WeakerConditions("Social") in found)
     }
+
+    // Phase B
+
+    @Test
+    fun sitesAndKeywordsMayOnlyBeAddedOrBroadened() {
+        val web = social.copy(sites = setOf("instagram.com", "help.tiktok.com"), keywords = setOf("casino"))
+        ok(change(web, web.copy(sites = web.sites + "x.com")))
+        ok(change(web, web.copy(sites = setOf("instagram.com", "tiktok.com"))))
+        ok(change(web, web.copy(keywords = setOf("casino", "poker"))))
+        ok("a shorter keyword catches every page the longer one did", change(web, web.copy(keywords = setOf("casin"))))
+        val fewer = listOf(Loosening.FewerSites("Social"))
+        assertEquals(fewer, change(web, web.copy(sites = setOf("instagram.com"))))
+        assertEquals(fewer, change(web, web.copy(sites = setOf("m.instagram.com", "help.tiktok.com"))))
+        assertEquals(fewer, change(web, web.copy(keywords = emptySet())))
+        assertEquals(fewer, change(web, web.copy(keywords = setOf("casinos"))))
+    }
+
+    @Test
+    fun unsupportedBrowsersFlagMayOnlyBeSwitchedOn() {
+        ok(change(social, social.copy(blockUnsupportedBrowsers = true)))
+        val on = social.copy(blockUnsupportedBrowsers = true)
+        assertEquals(listOf(Loosening.FewerApps("Social")), change(on, social))
+    }
+
+    @Test
+    fun launchAndNotificationBlockingMayOnlyBeSwitchedOn() {
+        ok(change(social, social.copy(blockNotifications = true)))
+        val quiet = social.copy(blockNotifications = true)
+        assertEquals(listOf(Loosening.NotificationsUnblocked("Social")), change(quiet, social))
+        assertEquals(listOf(Loosening.LaunchUnblocked("Social")), change(quiet, quiet.copy(blockLaunch = false)))
+        ok(change(social.copy(blockLaunch = false, blockNotifications = true), quiet))
+    }
+
+    private val zurich = LatLon(47.3779, 8.5403)
+    private val oneKmNorth = LatLon(47.3869, 8.5403)
+
+    @Test
+    fun placesTightenByGrowingInsideOrShrinkingOutside() {
+        val inside = Condition.Place(zurich, 500)
+        assertTrue(Strictness.implies(inside, Condition.Place(zurich, 800)))
+        assertFalse(Strictness.implies(inside, Condition.Place(zurich, 300)))
+        assertTrue("a circle around another that contains it", Strictness.implies(inside, Condition.Place(oneKmNorth, 1_600)))
+        assertFalse(Strictness.implies(inside, Condition.Place(oneKmNorth, 1_200)))
+        val outside = Condition.Place(zurich, 500, inside = false)
+        assertTrue(Strictness.implies(outside, Condition.Place(zurich, 300, inside = false)))
+        assertFalse(Strictness.implies(outside, Condition.Place(zurich, 800, inside = false)))
+        assertFalse("inside never implies outside", Strictness.implies(inside, outside))
+    }
+
+    @Test
+    fun unknownLocationMayOnlyStartCounting() {
+        val plain = Condition.Place(zurich, 500)
+        val counts = plain.copy(unknownHolds = true)
+        assertTrue(Strictness.implies(plain, counts))
+        assertFalse(Strictness.implies(counts, plain))
+        val wifi = Condition.Wifi(setOf("Home"))
+        assertTrue(Strictness.implies(wifi, wifi.copy(unknownHolds = true)))
+        assertFalse(Strictness.implies(wifi.copy(unknownHolds = true), wifi))
+    }
+
+    @Test
+    fun wifiTightensWithMoreNetworks() {
+        val home = Condition.Wifi(setOf("Home"))
+        assertTrue(Strictness.implies(home, Condition.Wifi(setOf("Home", "Office"))))
+        assertFalse(Strictness.implies(Condition.Wifi(setOf("Home", "Office")), home))
+        val placed = social.copy(conditions = listOf(home))
+        ok(conditions(placed, Condition.Wifi(setOf("Home", "Office"))))
+        assertEquals(1, conditions(placed, Condition.Wifi(setOf("Office"))).size)
+        assertEquals("adding a place is adding a condition", 1, conditions(placed, home, Condition.Place(zurich, 500)).size)
+    }
+
+    @Test
+    fun extrasMayOnlyBeSwitchedOn() {
+        val none = Rules()
+        val all = Rules(extras = StrictExtras(true, true, true, true, 10, true, true))
+        ok(loosenings(none, all))
+        assertEquals(Extra.entries.map { Loosening.ExtraOff(it) }, loosenings(all, none))
+        val five = Rules(extras = StrictExtras(cooldownMinutes = 5))
+        ok(loosenings(five, Rules(extras = StrictExtras(cooldownMinutes = 10))))
+        assertEquals(listOf(Loosening.ExtraOff(Extra.COOLDOWN)), loosenings(five, Rules(extras = StrictExtras(cooldownMinutes = 2))))
+    }
+
+    @Test
+    fun endingAQuickBlockEarlyIsLooseningEvenIfItsAppsAreKept() {
+        val active = QuickBlock(setOf("insta"), now + hour)
+        assertEquals(listOf(Loosening.QuickBlockWeakened), loosenings(Rules(quickBlock = active), Rules(quickBlock = active.copy(untilMs = now))))
+        ok(loosenings(Rules(quickBlock = active.copy(untilMs = now - hour)), Rules(quickBlock = active.copy(untilMs = now - hour))))
+    }
+
+    private fun ok(message: String, found: List<Loosening>) = assertEquals(message, emptyList<Loosening>(), found)
 }

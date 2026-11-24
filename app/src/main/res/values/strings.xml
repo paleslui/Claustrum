@@ -38,6 +38,11 @@
         <item quantity="one">%1$d/%2$d Öffnung heute</item>
         <item quantity="other">%1$d/%2$d Öffnungen heute</item>
     </plurals>
+    <string name="reason_place_inside">Am gewählten Ort</string>
+    <string name="reason_place_outside">Ausserhalb des gewählten Orts</string>
+    <string name="reason_place_unknown">Standort unbekannt (zählt als erfüllt)</string>
+    <string name="reason_wifi">Im WLAN „%1$s“</string>
+    <string name="reason_wifi_unknown">WLAN unbekannt (zählt als erfüllt)</string>
     <string name="at_midnight">Mitternacht</string>
     <string name="at_tomorrow">morgen %1$s</string>
 
@@ -222,6 +227,12 @@
         <item quantity="one">%1$d Öffnung %2$s</item>
         <item quantity="other">%1$d Öffnungen %2$s</item>
     </plurals>
+    <string name="cond_place">Ort</string>
+    <string name="cond_wifi">WLAN</string>
+    <string name="cond_place_inside">Im Umkreis von %1$s um %2$s</string>
+    <string name="cond_place_outside">Ausserhalb von %1$s um %2$s</string>
+    <string name="cond_wifi_summary">Im WLAN %1$s</string>
+    <string name="cond_unknown_holds">(unbekannt zählt als erfüllt)</string>
     <string name="per_hour">pro Stunde</string>
     <string name="per_day">pro Tag</string>
     <string name="days_all">täglich</string>
@@ -237,9 +248,22 @@
     <string name="loosen_disabled">„%1$s“ ausgeschaltet</string>
     <string name="loosen_apps">„%1$s“ gilt für weniger Apps</string>
     <string name="loosen_conditions">„%1$s“ sperrt seltener</string>
+    <string name="loosen_sites">„%1$s“ gilt für weniger Websites oder Stichwörter</string>
+    <string name="loosen_launch">„%1$s“ sperrt das Öffnen nicht mehr</string>
+    <string name="loosen_notifications">„%1$s“ lässt Benachrichtigungen wieder durch</string>
+    <string name="loosen_extra">„%1$s“ aus</string>
     <string name="loosen_quick">Schnellsperre beendet oder verkürzt</string>
     <string name="loosen_strict">strenger Modus aus</string>
     <string name="rules_unreadable">Die gespeicherten Regeln liessen sich nicht lesen. Solange gesperrt ist, wird nichts darüber gespeichert: zuerst mit dem Code entsperren.</string>
+
+    <!-- Strict Mode's extras -->
+    <string name="extra_install">Installieren sperren</string>
+    <string name="extra_uninstall">Deinstallieren sperren</string>
+    <string name="extra_recents">Übersicht (Letzte Apps) sperren</string>
+    <string name="extra_settings">Ganze Einstellungen sperren</string>
+    <string name="extra_cooldown">Wartezeit nach dem Code</string>
+    <string name="extra_charger">Nur am Ladegerät entsperren</string>
+    <string name="extra_outside">Nur ausserhalb der Zeitpläne entsperren</string>
 
     <!-- App picker -->
     <string name="picker_title">Apps wählen</string>

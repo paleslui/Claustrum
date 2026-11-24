@@ -40,6 +40,15 @@ object BlockText {
             if (reason.period == Period.HOUR) R.plurals.reason_launches_hour else R.plurals.reason_launches_day,
             reason.limit, reason.used, reason.limit,
         )
+        is Reason.AtPlace -> context.getString(
+            when {
+                !reason.known -> R.string.reason_place_unknown
+                reason.inside -> R.string.reason_place_inside
+                else -> R.string.reason_place_outside
+            }
+        )
+        is Reason.OnWifi -> reason.ssid?.let { context.getString(R.string.reason_wifi, it) }
+            ?: context.getString(R.string.reason_wifi_unknown)
     }
 
     /** "18:00", "Mitternacht", "morgen 06:00", "Mo 06:00", "24.11. 06:00". */
