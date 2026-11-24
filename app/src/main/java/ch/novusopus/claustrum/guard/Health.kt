@@ -76,6 +76,10 @@ object Health {
         opAllowed(context, "android:access_restricted_settings")
     } catch (e: IllegalArgumentException) {
         null
+    } catch (e: SecurityException) {
+        // Reading this op for ourselves needs a privileged permission on some
+        // builds (seen on GrapheneOS): the answer is "unknown", not a crash.
+        null
     }
 
     private fun opAllowed(context: Context, op: String): Boolean {
