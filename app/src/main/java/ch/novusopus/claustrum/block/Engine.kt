@@ -62,8 +62,8 @@ data class Block(
     val until: ZonedDateTime?,
 )
 
-/** A usage limit about to run out while the app stays in front. */
-data class Warning(val scheduleId: String, val name: String, val runsOutAt: ZonedDateTime)
+/** A usage limit (per [period]) about to run out while the app stays in front. */
+data class Warning(val scheduleId: String, val name: String, val runsOutAt: ZonedDateTime, val period: Period)
 
 data class Verdict(
     val blocks: List<Block>,
@@ -154,6 +154,7 @@ object Engine {
         val releaseAt: ZonedDateTime?,
         val changeAt: ZonedDateTime?,
         val runsOutAt: ZonedDateTime? = null,
+        val period: Period? = null,
     )
 
     private fun state(
@@ -181,7 +182,7 @@ object Engine {
             } else {
                 val runsOut = now.plusNanos((limit - used) * 1_000_000)
                 val beforeReset = runsOut.isBefore(reset)
-                State(false, null, null, if (beforeReset) runsOut else reset, if (beforeReset) runsOut else null)
+                State(false, null, null, if (beforeReset) runsOut else reset, if (beforeReset) runsOut else null, condition.period)
             }
         }
 
@@ -200,10 +201,11 @@ object Engine {
 
     /** Warn when the only thing still missing for a block is a usage limit that will run out soon. */
     private fun warningFor(schedule: Schedule, states: List<State>): Warning? {
-        val missing = states.filter { !it.holds }
-        val runsOut = missing.singleOrNull()?.runsOutAt ?: return null
+        val missing = states.filter { !it.holds }.singleOrNull() ?: return null
+        val runsOut = missing.runsOutAt ?: return null
+        val period = missing.period ?: return null
         val othersStillHold = states.all { it.holds.not() || it.releaseAt == null || it.releaseAt.isAfter(runsOut) }
-        return if (othersStillHold) Warning(schedule.id, schedule.name, runsOut) else null
+        return if (othersStillHold) Warning(schedule.id, schedule.name, runsOut, period) else null
     }
 
     private fun usedMs(schedule: Schedule, period: Period, usage: UsageView, targets: Targets): Long =

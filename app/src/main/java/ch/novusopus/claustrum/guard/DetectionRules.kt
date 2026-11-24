@@ -214,7 +214,10 @@ object DetectionRules {
         ),
     )
 
-    /** Packages whose window contents the guard reads. Everything else it only sees as "app X in front". */
+    /** Packages whose window contents the guard reads while locked. Everything else it only sees as "app X in front". */
+    val GUARD_PACKAGES: Set<String> = GUARDED.flatMap { it.packages }.toSet()
+
+    /** Everything any rule looks at, browsers included. */
     val WATCHED: Set<String> =
         (ALWAYS_ALLOWED + GUARDED).flatMap { it.packages }.toSet() + BROWSERS.flatMap { it.packages }
 }

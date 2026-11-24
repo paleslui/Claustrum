@@ -1,16 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-        Needed ONLY because Android itself checks the NextDNS host before it
-        accepts it: DevicePolicyManager.setGlobalPrivateDnsModeSpecifiedHost
-        does a TLS handshake to <host>:853 inside the calling app's process,
-        and without this permission that check always fails ("host not
-        serving"). Claustrum's own code opens no connections, sends nothing
-        and has no analytics. On GrapheneOS keep the app's "Network"
-        permission on, or Claustrum can't put the DNS host back after a change.
+        No INTERNET: Claustrum has no network access at all. Everything,
+        usage counters included, stays on the phone. (Device-owner mode used
+        it only for Android's reachability check of the NextDNS host; without
+        it the host is set directly, see Owner.canCheckHost.)
     -->
-    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Re-apply the lock after a reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -26,6 +23,44 @@
 
     <!-- "Claustrum entfernen" ends with the system's uninstall prompt for this app. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
+    <!-- The warning a minute before a usage limit runs out, and "the guard is off". -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Usage access (Settings › Apps › Special app access): which app is in front, as a second source. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!--
+        Optional, only ADB can grant it (adb shell pm grant … WRITE_SECURE_SETTINGS):
+        lets Guard mode put Private DNS back on the NextDNS host and switch
+        the guard back on after Safe Mode. Without it Claustrum only reports.
+    -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- Read which Private DNS server the network actually uses, for the health screen. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- The apps blocking is about (launcher icons), plus launchers, phone apps and keyboards, which are never blocked. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -53,7 +88,38 @@
             </intent-filter>
         </activity>
 
-        <!-- The device-owner component. Only the system may bind it. -->
+        <activity android:name=".ui.HealthActivity" android:exported="false" />
+
+        <!-- The block screen: its own task, never in Recents. -->
+        <activity
+            android:name=".BlockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="ch.novusopus.claustrum.block" />
+
+        <!--
+            The guard. Only the system may bind it. Its class name is stored as
+            the enabled accessibility service and must never change.
+        -->
+        <service
+            android:name=".ClaustrumGuard"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/guard" />
+        </service>
+
+        <!--
+            Device admin: as plain admin (Guard mode) it makes uninstalling need
+            a deactivation first; as device owner it's the DO component
+            (`dpm set-device-owner <package>/.AdminReceiver`). Only the system may bind it.
+        -->
         <receiver
             android:name=".AdminReceiver"
             android:exported="true"

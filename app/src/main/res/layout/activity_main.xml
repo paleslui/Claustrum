@@ -23,40 +23,9 @@
             android:text="@string/app_name"
             android:textAppearance="?android:attr/textAppearanceLarge" />
 
-        <!-- Not provisioned as device owner -->
+        <!-- Setup: the checklist, then the hostname -->
         <LinearLayout
-            android:id="@+id/ownerBanner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="24dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/not_owner_title"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/not_owner_body" />
-
-            <TextView
-                android:id="@+id/ownerCommand"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:fontFamily="monospace"
-                android:textIsSelectable="true"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <!-- Setup, step 1: hostname -->
-        <LinearLayout
-            android:id="@+id/setupHost"
+            android:id="@+id/setup"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
@@ -72,13 +41,33 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="@string/setup_host_intro" />
+                android:text="@string/setup_intro" />
+
+            <LinearLayout
+                android:id="@+id/setupChecks"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="@string/host_label"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/setup_host_intro"
+                android:textSize="13sp" />
 
             <EditText
                 android:id="@+id/setupHostInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="8dp"
                 android:hint="@string/host_hint"
                 android:imeOptions="actionGo|flagNoPersonalizedLearning"
                 android:importantForAutofill="no"
@@ -194,7 +183,7 @@
                 android:text="@string/show_again" />
         </LinearLayout>
 
-        <!-- Main: status, then the locked or the unlocked panel -->
+        <!-- Main: status, what blocks, where to go, then locked or unlocked -->
         <LinearLayout
             android:id="@+id/main"
             android:layout_width="match_parent"
@@ -216,6 +205,17 @@
                 android:layout_marginTop="8dp"
                 android:textSize="13sp" />
 
+            <!-- Red: the guard is off, setup incomplete, a gap, Private DNS wrong. Tap → health. -->
+            <TextView
+                android:id="@+id/banner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="?android:attr/selectableItemBackground"
+                android:textColor="?android:attr/colorError"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/problem"
                 android:layout_width="match_parent"
@@ -232,18 +232,46 @@
                 android:text="@string/apply_again"
                 android:visibility="gone" />
 
+            <TextView
+                android:id="@+id/activeNow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" />
+
+
+
+            <Button
+                android:id="@+id/navHealth"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/nav_health" />
+
+            <Button
+                android:id="@+id/navInspector"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/nav_inspector"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/lockedPanel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="24dp"
                 android:orientation="vertical"
                 android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/unlock_explain"
+                    android:textSize="13sp" />
 
                 <EditText
                     android:id="@+id/unlockInput"
                     style="@style/CodeInput"
-                android:importantForAutofill="no" />
+                    android:importantForAutofill="no" />
 
                 <TextView
                     android:id="@+id/unlockMessage"
@@ -263,7 +291,7 @@
                 android:id="@+id/unlockedPanel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="24dp"
                 android:orientation="vertical"
                 android:visibility="gone">
 
@@ -272,6 +300,38 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/relock_now" />
+            </LinearLayout>
+
+            <Switch
+                android:id="@+id/strictSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:saveEnabled="false"
+                android:text="@string/strict"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/strict_explain"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/strictMessage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="?android:attr/colorError"
+                android:visibility="gone" />
+
+            <!-- Only while unlocked -->
+            <LinearLayout
+                android:id="@+id/settingsPanel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -322,21 +382,29 @@
                     android:layout_height="wrap_content"
                     android:visibility="gone" />
 
-                <Switch
-                    android:id="@+id/hardenedSwitch"
-                    android:saveEnabled="false"
+                <LinearLayout
+                    android:id="@+id/hardenedPanel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:text="@string/hardened"
-                    android:textStyle="bold" />
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/hardened_explain"
-                    android:textSize="13sp" />
+                    <Switch
+                        android:id="@+id/hardenedSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="24dp"
+                        android:saveEnabled="false"
+                        android:text="@string/hardened"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/hardened_explain"
+                        android:textSize="13sp" />
+                </LinearLayout>
 
                 <Button
                     android:id="@+id/removeStart"
@@ -355,14 +423,14 @@
                     android:visibility="gone">
 
                     <TextView
+                        android:id="@+id/removeExplain"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/remove_explain" />
+                        android:layout_height="wrap_content" />
 
                     <EditText
                         android:id="@+id/removeInput"
                         style="@style/CodeInput"
-                android:importantForAutofill="no" />
+                        android:importantForAutofill="no" />
 
                     <TextView
                         android:id="@+id/removeMessage"

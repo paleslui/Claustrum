@@ -45,7 +45,7 @@ class Store(context: Context) {
             }
         }
 
-    /** Hardened mode also blocks debugging features (ADB) while locked. Off in stage 1. */
+    /** Device-owner mode only: also block debugging features (ADB) while locked. */
     var hardened: Boolean
         get() = prefs.getBoolean(HARDENED, false)
         set(value) = edit { putBoolean(HARDENED, value) }
@@ -73,6 +73,43 @@ class Store(context: Context) {
     var dnsFailures: Int
         get() = prefs.getInt(DNS_FAILURES, 0)
         set(value) = edit { putInt(DNS_FAILURES, value) }
+
+    /** Boot count when the guard (accessibility service) last connected; -1: never. */
+    var guardBoot: Int
+        get() = prefs.getInt(GUARD_BOOT, -1)
+        set(value) = edit { putInt(GUARD_BOOT, value) }
+
+    /** Wall time the guard was last known to run. */
+    var guardSeenAt: Long?
+        get() = prefs.getLong(GUARD_SEEN, 0).takeIf { it > 0 }
+        set(value) = edit { if (value == null) remove(GUARD_SEEN) else putLong(GUARD_SEEN, value) }
+
+    /** Wall time the guard was first found switched off while set up; null while it runs. */
+    var guardOffSince: Long?
+        get() = prefs.getLong(GUARD_OFF, 0).takeIf { it > 0 }
+        set(value) = edit { if (value == null) remove(GUARD_OFF) else putLong(GUARD_OFF, value) }
+
+    /** The last stretch without the guard (wall times), until acknowledged on the health screen. */
+    var guardGap: LongRange?
+        get() = if (prefs.contains(GAP_FROM)) prefs.getLong(GAP_FROM, 0)..prefs.getLong(GAP_TO, 0) else null
+        set(value) = edit {
+            if (value == null) {
+                remove(GAP_FROM); remove(GAP_TO)
+            } else {
+                putLong(GAP_FROM, value.first); putLong(GAP_TO, value.last)
+            }
+        }
+
+    /** Debug builds only: log every window for calibrating the detection rules. */
+    var inspector: Boolean
+        get() = prefs.getBoolean(INSPECTOR, false)
+        set(value) = edit { putBoolean(INSPECTOR, value) }
+
+    fun register(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+
+    fun unregister(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
 
     fun clear() {
         prefs.edit().clear().commit()
@@ -116,5 +153,15 @@ class Store(context: Context) {
         const val NEXT_ATTEMPT = "nextAttempt"
         const val DNS_OUTCOME = "dns.outcome"
         const val DNS_FAILURES = "dns.failures"
+        const val GUARD_BOOT = "guard.boot"
+        const val GUARD_SEEN = "guard.seen"
+        const val GUARD_OFF = "guard.off"
+        const val GAP_FROM = "guard.gap.from"
+        const val GAP_TO = "guard.gap.to"
+        const val INSPECTOR = "inspector"
     }
+
+    /** Keys the guard reacts to: set up or removed, the unlock window opened or closed, the Inspector switched. */
+    fun isGuardKey(key: String?) =
+        key == null || key.startsWith(UNLOCK) || key == HASH || key == HOST || key == INSPECTOR
 }

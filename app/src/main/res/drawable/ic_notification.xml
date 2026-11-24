@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon's padlock, cropped for the status bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <group
+        android:translateX="-30"
+        android:translateY="-29">
+        <path
+            android:pathData="M44,49 V42 A10,10 0 0 1 64,42 V49"
+            android:strokeWidth="5"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M40,48 H68 A4,4 0 0 1 72,52 V72 A4,4 0 0 1 68,76 H40 A4,4 0 0 1 36,72 V52 A4,4 0 0 1 40,48 Z M54,56 A4,4 0 0 1 56,63.46 V68 H52 V63.46 A4,4 0 0 1 54,56 Z" />
+    </group>
+</vector>

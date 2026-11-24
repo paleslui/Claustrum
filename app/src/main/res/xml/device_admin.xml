@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    A device owner needs no legacy device-admin policies: Private DNS and user
-    restrictions come with device ownership itself.
+    No legacy policies needed in either mode. As plain device admin (Guard
+    mode) Claustrum only wants what every active admin gets: Android refuses
+    to uninstall it until it is deactivated. As device owner, Private DNS and
+    the user restrictions come with device ownership itself.
 -->
 <device-admin>
     <uses-policies />

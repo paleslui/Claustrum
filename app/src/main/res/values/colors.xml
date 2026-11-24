@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="icon_background">#1F3A5F</color>
+    <!-- "green" in the health list -->
+    <color name="ok">#2E7D32</color>
 </resources>

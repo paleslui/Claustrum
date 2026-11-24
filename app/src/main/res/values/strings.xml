@@ -3,23 +3,95 @@
 <resources>
     <string name="app_name">Claustrum</string>
 
-    <!-- Not provisioned -->
-    <string name="not_owner_title">Noch nicht aktiv</string>
-    <string name="not_owner_body">Claustrum ist nicht als Device Owner eingerichtet und kann deshalb nichts sperren. Einrichten per ADB (siehe README):</string>
-    <string name="owner_command">adb shell dpm set-device-owner %1$s</string>
+    <!-- The guard (accessibility service) -->
+    <string name="guard_description">Claustrum sieht, welche App vorne ist, und zählt ihre Nutzung. Solange Claustrum gesperrt ist, sperrt es Apps nach deinen Zeitplänen und hält geschützte Einstellungen zu. Fensterinhalte liest es nur in den Einstellungen, im Paketinstaller und in der Berechtigungsverwaltung. Nichts verlässt das Gerät.</string>
+    <string name="guard_toast">Gesperrt – Code nötig</string>
+    <string name="admin_explanation">Solange Claustrum Geräteadministrator ist, lässt es sich nicht deinstallieren. Deaktivieren geht nur, solange Claustrum entsperrt ist.</string>
+    <string name="admin_disable_warning">Ohne Geräteadministrator lässt sich Claustrum deinstallieren.</string>
+
+    <!-- Notifications -->
+    <string name="channel_limits">Limit-Warnungen</string>
+    <string name="channel_guard">Schutz</string>
+    <string name="limit_warning_title">Noch 1 Minute</string>
+    <string name="limit_warning_text">„%1$s“: Das Kontingent ist um %2$s aufgebraucht.</string>
+    <string name="guard_off_title">Claustrum-Schutz ist aus</string>
+    <string name="guard_off_text">Die Bedienungshilfe „Claustrum“ läuft nicht, und ohne sie sperrt Claustrum nichts. Tippen und sie wieder einschalten.</string>
+
+    <!-- Block screen -->
+    <string name="block_title">%1$s ist gesperrt</string>
+    <string name="block_home">Zum Startbildschirm</string>
+    <string name="block_free_at">Wieder frei ab %1$s</string>
+    <string name="reason_allowlist">Nur erlaubte Apps</string>
+    <string name="reason_always">Dauerhaft gesperrt</string>
+    <string name="reason_quick_until">Schnellsperre bis %1$s</string>
+    <string name="reason_quick_forever">Schnellsperre (unbefristet)</string>
+    <string name="reason_window_until">Gesperrt bis %1$s</string>
+    <string name="reason_window_open">Gesperrt (ohne Ende)</string>
+    <string name="reason_usage_hour">Stundenkontingent aufgebraucht, wieder ab %1$s</string>
+    <string name="reason_usage_day">Tageskontingent aufgebraucht, wieder ab %1$s</string>
+    <!-- Counted by the limit: "3/3 Öffnungen heute", "1/1 Öffnung heute". -->
+    <plurals name="reason_launches_hour">
+        <item quantity="one">%1$d/%2$d Öffnung in dieser Stunde</item>
+        <item quantity="other">%1$d/%2$d Öffnungen in dieser Stunde</item>
+    </plurals>
+    <plurals name="reason_launches_day">
+        <item quantity="one">%1$d/%2$d Öffnung heute</item>
+        <item quantity="other">%1$d/%2$d Öffnungen heute</item>
+    </plurals>
+    <string name="at_midnight">Mitternacht</string>
+    <string name="at_tomorrow">morgen %1$s</string>
 
     <!-- Setup -->
     <string name="setup_title">Einrichtung</string>
-    <string name="setup_host_intro">Gib den NextDNS-Hostnamen für Private DNS ein. Du findest ihn bei NextDNS unter Setup › Android, z. B. abc123.dns.nextdns.io.</string>
+    <string name="setup_intro">Claustrum braucht ein paar Berechtigungen. Es sperrt erst, wenn alle Pflichtpunkte grün sind. Danach gibt es einen Code für Papier.</string>
+    <string name="setup_host_intro">NextDNS-Hostname für Private DNS. Du findest ihn bei NextDNS unter Setup › Android, z. B. abc123.dns.nextdns.io.</string>
+    <string name="setup_not_ready">Erst alle Pflichtpunkte erledigen (grün).</string>
+    <string name="setup_refused">Nicht gesperrt: Ein Pflichtpunkt ist nicht mehr grün. Prüf die Liste.</string>
     <string name="host_hint">abc123.dns.nextdns.io</string>
     <string name="host_invalid">Das ist kein NextDNS-Hostname. Erwartet: &lt;ID&gt;.dns.nextdns.io</string>
     <string name="next">Weiter</string>
 
+    <!-- Health: setup steps and status -->
+    <string name="health_title">Status &amp; Einrichtung</string>
+    <string name="health_required">Pflicht</string>
+    <string name="health_optional">optional</string>
+    <string name="health_restricted">Eingeschränkte Einstellungen zulassen</string>
+    <string name="health_restricted_explain">Android verlangt das bei Apps, die nicht aus einem Store kommen, bevor die Bedienungshilfe geht. App-Info › ⋮ (oben rechts) › „Eingeschränkte Einstellungen zulassen“. Grün, sobald die Bedienungshilfe an ist.</string>
+    <string name="health_accessibility">Bedienungshilfe „Claustrum“ einschalten</string>
+    <string name="health_accessibility_explain">Erkennt, welche App vorne ist, und die geschützten Einstellungen. Ohne sie sperrt Claustrum nichts.</string>
+    <string name="health_accessibility_not_running">Eingeschaltet, läuft aber gerade nicht.</string>
+    <string name="health_admin">Geräteadministrator aktivieren</string>
+    <string name="health_admin_explain">Dann lässt sich Claustrum nicht einfach deinstallieren.</string>
+    <string name="health_usage">Nutzungszugriff erlauben</string>
+    <string name="health_usage_explain">Zweite Quelle dafür, welche App vorne ist.</string>
+    <string name="health_notifications">Benachrichtigungen erlauben</string>
+    <string name="health_notifications_explain">Für die Warnung 1 Minute vor Ende eines Limits und für „Schutz ist aus“.</string>
+    <string name="health_secure">Private DNS selbst zurücksetzen</string>
+    <string name="health_secure_explain">Geht nur per ADB, einmalig am Mac. Dann stellt Claustrum Private DNS beim Sperren selbst zurück, sobald es sich ändert, und schaltet die Bedienungshilfe nach dem abgesicherten Modus wieder ein. Ohne kann Claustrum nur melden.</string>
+    <string name="health_secure_ok">Erteilt: Claustrum stellt Private DNS selbst zurück.</string>
+    <string name="health_exact">Exakte Alarme</string>
+    <string name="health_exact_explain">Damit die Sperre nach 20 Minuten pünktlich zurückkommt.</string>
+    <string name="health_open">Öffnen</string>
+    <string name="health_allow">Erlauben</string>
+    <string name="health_activate">Aktivieren</string>
+    <string name="health_mode_guard">Modus: Guard (Bedienungshilfe)</string>
+    <string name="health_mode_owner">Modus: Device Owner</string>
+    <string name="health_dns_expected">Soll: %1$s</string>
+    <string name="health_running">Bedienungshilfe läuft.</string>
+    <string name="health_not_running">Bedienungshilfe läuft nicht.</string>
+    <string name="banner_guard_off">Der Schutz ist aus: Die Bedienungshilfe läuft nicht, und ohne sie sperrt Claustrum nichts.</string>
+    <string name="banner_guard_off_since">Der Schutz ist aus seit %1$s.</string>
+    <string name="banner_gap">Der Schutz war aus: %1$s bis %2$s (abgesicherter Modus, oder ein Neustart ohne Entsperren).</string>
+    <string name="banner_gap_ack">Gesehen</string>
+    <string name="banner_problems">Einrichtung unvollständig: %1$s</string>
+    <string name="banner_dns">Private DNS steht nicht auf %1$s.</string>
+    <string name="banner_details">Tippen für Details.</string>
+
+    <!-- Code -->
     <string name="code_show_title">Dein Code</string>
-    <string name="code_show_intro">Schreib diesen Code jetzt auf Papier. Nur mit ihm lässt sich Claustrum entsperren oder entfernen. Er wird nirgends gespeichert und nie wieder angezeigt.</string>
+    <string name="code_show_intro">Schreib diesen Code jetzt auf Papier. Nur mit ihm lässt sich Claustrum entsperren, lockern oder entfernen. Er wird nirgends gespeichert und nie wieder angezeigt.</string>
     <string name="code_written">Ich habe ihn aufgeschrieben</string>
     <string name="cancel">Abbrechen</string>
-
     <string name="code_confirm_title">Code bestätigen</string>
     <string name="code_confirm_intro">Tipp den Code vom Papier vollständig ab. Gross-/Kleinschreibung, Leerzeichen und Bindestriche spielen keine Rolle.</string>
     <string name="code_hint">XXXX XXXX XXXX …</string>
@@ -28,10 +100,10 @@
     <string name="confirm_mismatch">Stimmt nicht mit dem angezeigten Code überein. Prüf deine Abschrift.</string>
     <string name="saving">Speichere … (dauert einen Moment)</string>
 
-    <!-- Status -->
-    <string name="status_locked">Gesperrt — DNS: %1$s</string>
+    <!-- Main screen -->
+    <string name="status_locked">Gesperrt</string>
     <string name="status_unlocked">Entsperrt — noch %1$s</string>
-    <string name="status_inactive">Nicht aktiv — kein Device Owner</string>
+    <string name="status_unlocked_note">Alle Sperren und der Schutz der Einstellungen pausieren, bis das Zeitfenster abläuft.</string>
     <string name="status_dns_now">Private DNS jetzt: %1$s</string>
     <string name="dns_mode_off">aus</string>
     <string name="dns_mode_automatic">automatisch</string>
@@ -46,18 +118,29 @@
     <string name="status_adb_after_unlock">ADB kommt nach dem Entsperren nicht von selbst zurück: USB-Debugging in den Entwickleroptionen wieder einschalten.</string>
     <string name="status_hardened_off">Gehärteter Modus: aus (ADB bleibt verfügbar)</string>
     <string name="status_inexact_alarms">Exakte Alarme sind nicht erlaubt: Die automatische Sperre kann sich verspäten.</string>
+    <string name="active_none">Gerade sperrt nichts.</string>
+    <string name="active_now">Sperrt gerade: %1$s</string>
+    <string name="nav_schedules">Zeitpläne</string>
+    <string name="nav_quick">Schnellsperre</string>
+    <string name="nav_health">Status &amp; Einrichtung</string>
+    <string name="nav_inspector">Inspector (Debug)</string>
+    <string name="strict">Strenger Modus</string>
+    <string name="strict_explain">Gesperrt kannst du nur verschärfen: Apps, Zeitpläne, Zeitfenster und Wochentage hinzufügen, Limits senken, eine Schnellsperre starten oder verlängern. Lockern (entfernen, ausschalten, kürzen, Limits erhöhen, eine Bedingung hinzufügen, die Schnellsperre beenden) geht nur entsperrt.</string>
+    <string name="strict_needs_code">Den strengen Modus ausschalten geht nur entsperrt.</string>
+    <string name="unlock_explain">Mit dem Code entsperren: 20 Minuten lang pausieren alle Sperren, und alles lässt sich ändern.</string>
 
     <!-- Problems while applying the lock -->
     <string name="status_locked_dns_wrong">Gesperrt — aber Private DNS steht nicht auf %1$s</string>
     <string name="dns_not_set">Private DNS nicht gesetzt: %1$s</string>
     <string name="dns_retrying">Claustrum versucht es automatisch wieder.</string>
     <string name="dns_set_unchecked">Hinweis: Beim letzten Sperren konnte Android NextDNS nicht prüfen (offline?). Private DNS wurde trotzdem auf den bekannten Hostnamen gesetzt.</string>
-    <string name="reason_host_not_serving">%1$s antwortet nicht über DNS-over-TLS (Port 853). Ist das Gerät online, und hat Claustrum die Netzwerk-Berechtigung?</string>
+    <string name="reason_host_not_serving">%1$s antwortet nicht über DNS-over-TLS (Port 853).</string>
     <string name="reason_failure_setting">Das System hat die Einstellung abgelehnt.</string>
     <string name="reason_invalid_host">Das System hält den Hostnamen für ungültig.</string>
     <string name="reason_not_owner">Claustrum ist kein Device Owner.</string>
     <string name="reason_refused">vom System verweigert, etwa wegen eines weiteren Nutzers oder Profils auf dem Gerät.</string>
     <string name="reason_error">unerwarteter Fehler.</string>
+    <string name="reason_no_permission">Claustrum darf Private DNS nicht selbst setzen. Stell es in den Einstellungen von Hand auf den Host, oder erlaub es per ADB (Status &amp; Einrichtung).</string>
     <string name="apply_again">Sperre erneut anwenden</string>
 
     <!-- Locked -->
@@ -74,19 +157,117 @@
     <string name="host_save">Hostname übernehmen</string>
     <string name="host_saving">Setze Private DNS …</string>
     <string name="host_saved">Übernommen.</string>
+    <string name="host_saved_manual">Gespeichert. Stell Private DNS selbst auf diesen Host (oder erlaub es per ADB, siehe Status &amp; Einrichtung).</string>
     <string name="host_not_saved">Nicht übernommen: %1$s Es gilt weiterhin %2$s.</string>
     <string name="regenerate">Neuen Code erzeugen</string>
     <string name="regenerated">Neuer Code gespeichert. Der alte gilt nicht mehr.</string>
     <string name="code_not_replaced">Neuer Code NICHT gespeichert: Das Entsperr-Zeitfenster war abgelaufen. Es gilt weiterhin der bisherige Code.</string>
     <string name="hardened">Gehärteter Modus</string>
-    <string name="hardened_explain">Sperrt beim Sperren zusätzlich die Debugging-Funktionen: ADB ist dann aus, bis du wieder entsperrst. Danach USB-Debugging (falls nötig auch die Entwickleroptionen) von Hand wieder einschalten. Erst einschalten, wenn alles getestet ist.</string>
+    <string name="hardened_explain">Nur als Device Owner. Sperrt beim Sperren zusätzlich die Debugging-Funktionen: ADB ist dann aus, bis du wieder entsperrst. Danach USB-Debugging (falls nötig auch die Entwickleroptionen) von Hand wieder einschalten. Erst einschalten, wenn alles getestet ist.</string>
     <string name="remove">Claustrum entfernen …</string>
-    <string name="remove_explain">Hebt alle Sperren auf, gibt die Device-Owner-Rechte ab und bietet danach die Deinstallation an. Private DNS bleibt auf NextDNS, lässt sich aber wieder frei ändern. Zur Bestätigung den Code eingeben:</string>
+    <string name="remove_explain_guard">Hebt alle Sperren auf, deaktiviert den Geräteadministrator, löscht Zeitpläne und Zähler und bietet danach die Deinstallation an. Private DNS bleibt, wie es ist. Zur Bestätigung den Code eingeben:</string>
+    <string name="remove_explain_owner">Hebt alle Sperren auf, gibt die Device-Owner-Rechte ab, löscht Zeitpläne und Zähler und bietet danach die Deinstallation an. Private DNS bleibt auf NextDNS, lässt sich aber wieder frei ändern. Zur Bestätigung den Code eingeben:</string>
     <string name="remove_confirm">Endgültig entfernen</string>
     <string name="removing">Entferne …</string>
-    <string name="removed">Claustrum ist kein Device Owner mehr. Du kannst es jetzt deinstallieren.</string>
+    <string name="removed">Claustrum ist entfernt. Du kannst es jetzt deinstallieren.</string>
     <string name="remove_failed">Device-Owner-Rechte nicht abgegeben: %1$s</string>
     <string name="uninstall">Deinstallieren</string>
     <string name="window_expired">Das Entsperr-Zeitfenster ist abgelaufen.</string>
     <string name="unexpected_error">Unerwarteter Fehler. Bitte nochmals versuchen.</string>
+
+    <!-- Schedules -->
+    <string name="schedules_empty">Noch keine Zeitpläne.</string>
+    <string name="schedule_new">Neuer Zeitplan</string>
+    <string name="schedule_blocking">sperrt gerade</string>
+    <string name="schedule_idle">wartet</string>
+    <string name="schedule_off">ausgeschaltet</string>
+    <string name="strict_hint_locked">Strenger Modus: Verschärfen geht jederzeit, Lockern nur entsperrt.</string>
+    <plurals name="apps_blocked">
+        <item quantity="one">%d App</item>
+        <item quantity="other">%d Apps</item>
+    </plurals>
+    <plurals name="apps_allowed">
+        <item quantity="one">alles ausser %d App</item>
+        <item quantity="other">alles ausser %d Apps</item>
+    </plurals>
+
+    <!-- Schedule editor -->
+    <string name="edit_title_new">Neuer Zeitplan</string>
+    <string name="edit_title">Zeitplan bearbeiten</string>
+    <string name="edit_name">Name</string>
+    <string name="edit_name_default">Zeitplan</string>
+    <string name="edit_icon">Symbol</string>
+    <string name="edit_enabled">Eingeschaltet</string>
+    <string name="edit_mode">Was wird gesperrt?</string>
+    <string name="edit_mode_block">Die gewählten Apps</string>
+    <string name="edit_mode_allow">Alle Apps ausser den gewählten (Erlaubt-Liste)</string>
+    <string name="edit_apps">Apps wählen (%1$d)</string>
+    <string name="edit_apps_none">Noch keine Apps gewählt.</string>
+    <string name="edit_conditions">Bedingungen</string>
+    <string name="edit_conditions_explain">Gesperrt wird, solange alle Bedingungen gleichzeitig zutreffen. Limits zählen die Apps des Zeitplans zusammen.</string>
+    <string name="edit_condition_add">Bedingung hinzufügen</string>
+    <string name="edit_condition_change">Ändern</string>
+    <string name="edit_condition_remove">Entfernen</string>
+    <string name="edit_save">Speichern</string>
+    <string name="edit_delete">Zeitplan löschen</string>
+    <string name="edit_needs_code">Das lockert die Sperre (%1$s). Dafür zuerst mit dem Code entsperren.</string>
+    <string name="edit_no_apps">Erst Apps wählen.</string>
+    <string name="edit_invalid_time">Ein Zeitfenster braucht mindestens einen Wochentag und eine Zeit.</string>
+    <string name="cond_always">Immer</string>
+    <string name="cond_time">Zeitfenster</string>
+    <string name="cond_usage">Nutzungslimit</string>
+    <string name="cond_launches">Öffnungslimit</string>
+    <string name="cond_usage_summary">%1$s %2$s</string>
+    <plurals name="cond_launches_summary">
+        <item quantity="one">%1$d Öffnung %2$s</item>
+        <item quantity="other">%1$d Öffnungen %2$s</item>
+    </plurals>
+    <string name="per_hour">pro Stunde</string>
+    <string name="per_day">pro Tag</string>
+    <string name="days_all">täglich</string>
+    <string name="days_none">keine Tage</string>
+    <string name="dlg_time_hint">Endet eine Zeit vor ihrem Beginn, läuft sie über Mitternacht (z. B. 22:00–06:00, gehört zum Tag, an dem sie beginnt). 00:00–00:00 ist der ganze Tag.</string>
+    <string name="dlg_time_add">Zeit hinzufügen</string>
+    <string name="dlg_time_start">Beginn</string>
+    <string name="dlg_time_end">Ende</string>
+    <string name="dlg_minutes">Minuten</string>
+    <string name="dlg_count">Öffnungen</string>
+    <string name="ok">OK</string>
+    <string name="loosen_removed">„%1$s“ gelöscht</string>
+    <string name="loosen_disabled">„%1$s“ ausgeschaltet</string>
+    <string name="loosen_apps">„%1$s“ gilt für weniger Apps</string>
+    <string name="loosen_conditions">„%1$s“ sperrt seltener</string>
+    <string name="loosen_quick">Schnellsperre beendet oder verkürzt</string>
+    <string name="loosen_strict">strenger Modus aus</string>
+
+    <!-- App picker -->
+    <string name="picker_title">Apps wählen</string>
+    <string name="picker_search">Suchen</string>
+    <string name="picker_done">Fertig (%1$d)</string>
+
+    <!-- Quick Block -->
+    <string name="quick_running_until">Läuft bis %1$s.</string>
+    <string name="quick_running_forever">Läuft unbefristet.</string>
+    <string name="quick_off">Keine Schnellsperre aktiv.</string>
+    <string name="quick_apps">Apps wählen (%1$d)</string>
+    <string name="quick_until">Bis wann?</string>
+    <string name="quick_30m">30 Minuten</string>
+    <string name="quick_1h">1 Stunde</string>
+    <string name="quick_2h">2 Stunden</string>
+    <string name="quick_4h">4 Stunden</string>
+    <string name="quick_at">Bis zu einer Uhrzeit …</string>
+    <string name="quick_at_chosen">Bis %1$s</string>
+    <string name="quick_forever">Unbefristet</string>
+    <string name="quick_keep">Ende unverändert</string>
+    <string name="quick_start">Schnellsperre starten</string>
+    <string name="quick_apply">Übernehmen</string>
+    <string name="quick_stop">Schnellsperre beenden</string>
+    <string name="quick_saved">Übernommen.</string>
+
+    <!-- Inspector -->
+    <string name="inspector_switch">Fenster protokollieren</string>
+    <string name="inspector_explain">Nur im Debug-Build. Protokolliert Paket, Klasse, Titel, Adressleiste, View-IDs und Texte jedes Fensters (auch logcat, Tag ClaustrumInspector), um die Erkennungsregeln abzugleichen. Nichts wird gespeichert.</string>
+    <string name="inspector_copy">Kopieren</string>
+    <string name="inspector_clear">Leeren</string>
+    <string name="inspector_empty">Noch nichts protokolliert. Bedienungshilfe an? Dann Fenster öffnen.</string>
 </resources>

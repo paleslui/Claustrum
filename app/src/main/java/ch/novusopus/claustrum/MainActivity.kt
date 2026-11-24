@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
@@ -20,20 +21,34 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import ch.novusopus.claustrum.guard.BlockText
+import ch.novusopus.claustrum.guard.Inspector
+import ch.novusopus.claustrum.guard.Notifier
+import ch.novusopus.claustrum.guard.RulesStore
+import ch.novusopus.claustrum.ui.HealthActivity
+import ch.novusopus.claustrum.ui.HealthRows
+import ch.novusopus.claustrum.ui.Texts
+import java.text.DateFormat
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.util.Date
 
 /**
- * The only screen. Shows setup on first run, then the lock status with either
- * the code field (locked) or the countdown and settings (unlocked). Every
- * decision is made by [Locker] on its worker; this class only renders.
+ * The home screen. Shows setup on first run (the checklist, the hostname,
+ * then the code), afterwards the lock status, what blocks right now, the way
+ * to schedules, Quick Block and health, and either the code field (locked)
+ * or the countdown and settings (unlocked). Every decision is made by
+ * [Locker] on its worker; this class only renders.
  */
 class MainActivity : Activity() {
 
-    private enum class Screen { MAIN, SETUP_HOST, CODE_SHOW, CODE_CONFIRM, REMOVED }
+    private enum class Screen { SETUP, CODE_SHOW, CODE_CONFIRM, MAIN, REMOVED }
 
     private var screen: Screen? = null
 
@@ -49,6 +64,7 @@ class MainActivity : Activity() {
     private var appliedConfig = Configuration()
     private var unlockNote: String? = null
     private var removeNote: String? = null
+    private var strictNote: String? = null
 
     private val app: Context get() = applicationContext
     private val ticker = Handler(Looper.getMainLooper())
@@ -58,9 +74,11 @@ class MainActivity : Activity() {
             ticker.postDelayed(this, 1000)
         }
     }
+    private val rulesChanged: () -> Unit = { if (!busy) refresh() }
 
-    private lateinit var ownerBanner: View
-    private lateinit var setupHost: View
+    private lateinit var setup: View
+    private lateinit var setupChecks: LinearLayout
+    private lateinit var healthRows: HealthRows
     private lateinit var setupHostInput: EditText
     private lateinit var setupHostMessage: TextView
     private lateinit var codeShow: View
@@ -75,21 +93,29 @@ class MainActivity : Activity() {
     private lateinit var main: View
     private lateinit var statusLine: TextView
     private lateinit var statusDetail: TextView
+    private lateinit var banner: TextView
     private lateinit var problem: TextView
     private lateinit var applyAgain: Button
+    private lateinit var activeNow: TextView
+    private lateinit var navInspector: Button
     private lateinit var lockedPanel: View
     private lateinit var unlockInput: EditText
     private lateinit var unlockMessage: TextView
     private lateinit var unlockButton: Button
     private lateinit var unlockedPanel: View
+    private lateinit var relockButton: Button
+    private lateinit var strictSwitch: Switch
+    private lateinit var strictMessage: TextView
+    private lateinit var settingsPanel: View
     private lateinit var hostInput: EditText
     private lateinit var hostMessage: TextView
     private lateinit var hostSave: Button
-    private lateinit var relockButton: Button
     private lateinit var regenerateButton: Button
     private lateinit var regenerateMessage: TextView
+    private lateinit var hardenedPanel: View
     private lateinit var hardenedSwitch: Switch
     private lateinit var removePanel: View
+    private lateinit var removeExplain: TextView
     private lateinit var removeInput: EditText
     private lateinit var removeMessage: TextView
     private lateinit var removeConfirm: Button
@@ -110,6 +136,14 @@ class MainActivity : Activity() {
         work({ Locker.whileUnlocked(app) { it.hardened = checked }; Locker.status(app) }) { show(it) }
     }
 
+    /** Switching Strict Mode off is loosening: refused while locked. */
+    private val onStrictChanged = CompoundButton.OnCheckedChangeListener { _, checked ->
+        work({ RulesStore.update(app) { it.copy(strict = checked) } to Locker.status(app) }) { (result, s) ->
+            strictNote = if (result is RulesStore.Result.NeedsCode) getString(R.string.strict_needs_code) else null
+            show(s)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // No screenshots, no screen recording, blank in Recents: the code is shown here.
@@ -118,9 +152,8 @@ class MainActivity : Activity() {
         appliedConfig = Configuration(resources.configuration)
         bindViews()
         fitIntoInsets()
-
-        findViewById<TextView>(R.id.ownerCommand).text =
-            getString(R.string.owner_command, Locker.admin(this).flattenToShortString())
+        healthRows = HealthRows(this, setupChecks)
+        Notifier.channels(this)
 
         findViewById<Button>(R.id.setupHostNext).setOnClickListener { onHostChosen() }
         onKeyboardAction(setupHostInput) { onHostChosen() }
@@ -128,9 +161,12 @@ class MainActivity : Activity() {
         codeCancel.setOnClickListener { onCodeCancelled() }
         confirmOk.setOnClickListener { onCodeConfirmed() }
         confirmBack.setOnClickListener { go(Screen.CODE_SHOW) }
+        banner.setOnClickListener { startActivity(Intent(this, HealthActivity::class.java)) }
         applyAgain.setOnClickListener { onApplyAgain() }
+        findViewById<Button>(R.id.navHealth).setOnClickListener { startActivity(Intent(this, HealthActivity::class.java)) }
         unlockButton.setOnClickListener { onUnlock() }
         relockButton.setOnClickListener { onRelock() }
+        strictSwitch.setOnCheckedChangeListener(onStrictChanged)
         hostSave.setOnClickListener { onHostChange() }
         onKeyboardAction(hostInput) { onHostChange() }
         regenerateButton.setOnClickListener { onRegenerate() }
@@ -147,11 +183,21 @@ class MainActivity : Activity() {
         // App start counts as a moment to re-apply the lock (unless unlocked).
         refresh(reconcile = true)
         ticker.post(tick)
+        RulesStore.addListener(rulesChanged)
     }
 
     override fun onPause() {
+        RulesStore.removeListener(rulesChanged)
         ticker.removeCallbacks(tick)
         super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == HealthRows.NOTIFICATION_REQUEST) {
+            healthRows.onPermissionResult(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            refresh()
+        }
     }
 
     /**
@@ -189,7 +235,7 @@ class MainActivity : Activity() {
 
     private fun refresh(reconcile: Boolean = false, retry: Boolean = true) {
         // On a fresh screen, show what's stored right away; a reconcile may
-        // have to wait for Android's DNS check.
+        // have to wait for a slow DNS step.
         if (status == null) Locker.peek({ Locker.status(app) }) { result -> result.onSuccess { if (status == null) show(it) } }
         work({
             if (reconcile) runCatching { Locker.reconcile(app) }
@@ -200,9 +246,9 @@ class MainActivity : Activity() {
     private fun show(s: Status) {
         status = s
         statusReadAt = SystemClock.elapsedRealtime()
-        val provisionedAgain = screen == Screen.REMOVED && (s.deviceOwner || s.configured)
-        if (screen == null || provisionedAgain || (screen == Screen.MAIN && !s.configured)) {
-            screen = if (s.configured) Screen.MAIN else Screen.SETUP_HOST
+        val setUpAgain = screen == Screen.REMOVED && s.configured
+        if (screen == null || setUpAgain || (screen == Screen.MAIN && !s.configured)) {
+            screen = if (s.configured) Screen.MAIN else Screen.SETUP
         }
         render()
     }
@@ -214,19 +260,14 @@ class MainActivity : Activity() {
             confirmMessage.visibility = View.GONE
         }
         render()
-        when (next) {
-            Screen.SETUP_HOST -> setupHostInput.requestFocus()
-            Screen.CODE_CONFIRM -> confirmInput.requestFocus()
-            else -> Unit
-        }
+        if (next == Screen.CODE_CONFIRM) confirmInput.requestFocus()
     }
 
     private fun render() {
         val s = status ?: return
         val current = screen ?: return
         val inCodeSteps = current == Screen.CODE_SHOW || current == Screen.CODE_CONFIRM
-        ownerBanner.visibility = visibleIf(!s.deviceOwner && current != Screen.REMOVED)
-        setupHost.visibility = visibleIf(current == Screen.SETUP_HOST)
+        setup.visibility = visibleIf(current == Screen.SETUP)
         codeShow.visibility = visibleIf(current == Screen.CODE_SHOW)
         codeConfirm.visibility = visibleIf(current == Screen.CODE_CONFIRM)
         main.visibility = visibleIf(current == Screen.MAIN)
@@ -237,6 +278,7 @@ class MainActivity : Activity() {
         codeCancel.isEnabled = !busy
         confirmOk.isEnabled = !busy
         confirmBack.isEnabled = !busy
+        if (current == Screen.SETUP) healthRows.render(s.health)
         if (current == Screen.MAIN) renderMain(s)
         interceptBack(inCodeSteps)
     }
@@ -260,27 +302,30 @@ class MainActivity : Activity() {
         renderedUnlocked = unlocked
 
         statusLine.text = when {
-            !s.deviceOwner -> getString(R.string.status_inactive)
             unlocked -> getString(R.string.status_unlocked, minutesSeconds(unlockedFor))
-            s.dnsIntact -> getString(R.string.status_locked, s.host)
+            s.dnsIntact -> getString(R.string.status_locked)
             else -> getString(R.string.status_locked_dns_wrong, s.host)
         }
 
         statusDetail.text = buildList {
+            add(getString(if (s.deviceOwner) R.string.health_mode_owner else R.string.health_mode_guard))
+            add(getString(R.string.status_dns_now, dnsNow(s)))
             if (s.deviceOwner) {
-                add(getString(R.string.status_dns_now, dnsNow(s)))
                 val names = s.restrictions.map(::restrictionName)
                 add(getString(R.string.status_restrictions,
                     names.joinToString(", ").ifEmpty { getString(R.string.status_restrictions_none) }))
+                add(getString(if (s.hardened) R.string.status_hardened_on else R.string.status_hardened_off))
+                if (s.hardened && unlocked) add(getString(R.string.status_adb_after_unlock))
             }
-            add(getString(if (s.hardened) R.string.status_hardened_on else R.string.status_hardened_off))
-            if (s.hardened && unlocked) add(getString(R.string.status_adb_after_unlock))
+            if (unlocked) add(getString(R.string.status_unlocked_note))
             if (s.deviceOwner && !unlocked && s.dnsOutcome == DnsOutcome.SET_UNCHECKED) add(getString(R.string.dns_set_unchecked))
             if (!s.exactAlarms) add(getString(R.string.status_inexact_alarms))
         }.joinToString("\n")
 
+        banner.note(bannerText(s, unlocked))
+
         // Problems with applying the lock matter only while locked; an unlock pauses the retries.
-        val dnsProblem = if (s.deviceOwner && !unlocked) s.dnsOutcome?.let { lockProblem(it, s.host) } else null
+        val dnsProblem = if (!unlocked && !s.dnsIntact) s.dnsOutcome?.let { lockProblem(it, s.host) } else null
         problem.note(dnsProblem)
         applyAgain.visibility = visibleIf(dnsProblem != null)
         applyAgain.isEnabled = !busy
@@ -288,8 +333,13 @@ class MainActivity : Activity() {
         regenerateButton.isEnabled = !busy
         hardenedSwitch.isEnabled = !busy
 
+        activeNow.text = activeText(s)
+
         lockedPanel.visibility = visibleIf(!unlocked)
         unlockedPanel.visibility = visibleIf(unlocked)
+        settingsPanel.visibility = visibleIf(unlocked)
+        hardenedPanel.visibility = visibleIf(s.deviceOwner)
+        removeExplain.setText(if (s.deviceOwner) R.string.remove_explain_owner else R.string.remove_explain_guard)
 
         val wait = left(s.waitMs)
         unlockButton.isEnabled = !busy && wait <= 0
@@ -298,10 +348,42 @@ class MainActivity : Activity() {
         removeMessage.note(withWait(removeNote, wait))
         hostSave.isEnabled = !busy
 
+        strictSwitch.setOnCheckedChangeListener(null)
+        strictSwitch.isChecked = s.rules.strict
+        strictSwitch.isEnabled = !busy
+        strictSwitch.setOnCheckedChangeListener(onStrictChanged)
+        strictMessage.note(strictNote)
+
         hardenedSwitch.setOnCheckedChangeListener(null)
         hardenedSwitch.isChecked = s.hardened
         hardenedSwitch.setOnCheckedChangeListener(onHardenedChanged)
         if (!hostInput.hasFocus() && hostInput.text.isEmpty()) hostInput.setText(s.host)
+    }
+
+    /** Red, at the top: whatever keeps the lock from working right now. */
+    private fun bannerText(s: Status, unlocked: Boolean): String? {
+        val h = s.health
+        val lines = buildList {
+            if (!h.guardEnabled) {
+                add(h.offSince?.let { getString(R.string.banner_guard_off_since, dateTime(it)) } ?: getString(R.string.banner_guard_off))
+            }
+            val otherProblems = h.problems.filter { it != ch.novusopus.claustrum.guard.Health.Check.ACCESSIBILITY }
+            if (otherProblems.isNotEmpty()) {
+                add(getString(R.string.banner_problems, healthRows.problemNames(h.copy(items = h.items.filter { it.check in otherProblems }))))
+            }
+            h.gap?.let { add(getString(R.string.banner_gap, dateTime(it.first), dateTime(it.last))) }
+            if (!unlocked && !s.dnsIntact && s.host != null) add(getString(R.string.banner_dns, s.host))
+        }
+        return if (lines.isEmpty()) null else (lines + getString(R.string.banner_details)).joinToString("\n")
+    }
+
+    private fun activeText(s: Status): String {
+        val now = ZonedDateTime.now()
+        val names = s.blocking.map { "${it.icon} ${it.name}".trim() } + listOfNotNull(s.quickBlock?.let { q ->
+            q.untilMs?.let { getString(R.string.reason_quick_until, BlockText.at(this, Instant.ofEpochMilli(it).atZone(now.zone), now)) }
+                ?: getString(R.string.reason_quick_forever)
+        })
+        return if (names.isEmpty()) getString(R.string.active_none) else getString(R.string.active_now, names.joinToString(", "))
     }
 
     /** Once a second: count down, and reconcile the moment the unlock window closes. */
@@ -322,6 +404,11 @@ class MainActivity : Activity() {
             setupHostMessage.note(getString(R.string.host_invalid))
             return
         }
+        if (status?.health?.requiredOk != true) {
+            setupHostMessage.note(getString(R.string.setup_not_ready))
+            refresh()
+            return
+        }
         setupHostMessage.note(null)
         newHost = host
         newCode = Code.generate()
@@ -331,8 +418,8 @@ class MainActivity : Activity() {
     private fun onCodeCancelled() {
         newCode = null
         if (newHost != null) {
-            // First run: back to the hostname; a fresh code comes next time.
-            go(Screen.SETUP_HOST)
+            // First run: back to the checklist; a fresh code comes next time.
+            go(Screen.SETUP)
         } else {
             go(Screen.MAIN)
         }
@@ -352,6 +439,16 @@ class MainActivity : Activity() {
             saved to Locker.status(app)
         }, onError = { confirmMessage.note(null) }) { (saved, s) ->
             setBusy(false)
+            if (host != null && !saved) {
+                // A required step went red while the code was being written down. Nothing was stored.
+                confirmMessage.note(null)
+                newCode = null
+                newHost = null
+                screen = Screen.SETUP
+                setupHostMessage.note(getString(R.string.setup_refused))
+                show(s)
+                return@work
+            }
             newCode = null
             newHost = null
             confirmInput.text.clear()
@@ -374,7 +471,10 @@ class MainActivity : Activity() {
         work({ Locker.unlockWithCode(app, input) to Locker.status(app) }, onError = { unlockNote = null }) { (attempt, s) ->
             setBusy(false)
             unlockNote = attemptNote(attempt)
-            if (attempt == Attempt.Correct) unlockInput.text.clear()
+            if (attempt == Attempt.Correct) {
+                unlockInput.text.clear()
+                strictNote = null
+            }
             show(s)
         }
     }
@@ -418,6 +518,7 @@ class MainActivity : Activity() {
                     if (outcome == null) unlockNote = getString(R.string.window_expired)
                 }
                 outcome == DnsOutcome.OK -> hostMessage.note(getString(R.string.host_saved))
+                outcome == DnsOutcome.NO_PERMISSION -> hostMessage.note(getString(R.string.host_saved_manual))
                 outcome != null -> hostMessage.note(getString(R.string.host_not_saved, reason(outcome, host), s.host))
             }
             show(s)
@@ -494,7 +595,8 @@ class MainActivity : Activity() {
     private fun lockProblem(outcome: DnsOutcome, host: String?): String? {
         if (outcome == DnsOutcome.OK || outcome == DnsOutcome.SET_UNCHECKED) return null
         val text = getString(R.string.dns_not_set, reason(outcome, host))
-        return if (outcome == DnsOutcome.INVALID_HOST) text else "$text ${getString(R.string.dns_retrying)}"
+        val retries = status?.deviceOwner == true && outcome != DnsOutcome.INVALID_HOST
+        return if (retries) "$text ${getString(R.string.dns_retrying)}" else text
     }
 
     private fun reason(outcome: DnsOutcome, host: String?): String = when (outcome) {
@@ -505,6 +607,7 @@ class MainActivity : Activity() {
         DnsOutcome.NOT_DEVICE_OWNER -> getString(R.string.reason_not_owner)
         DnsOutcome.REFUSED -> getString(R.string.reason_refused)
         DnsOutcome.ERROR -> getString(R.string.reason_error)
+        DnsOutcome.NO_PERMISSION -> getString(R.string.reason_no_permission)
     }
 
     private fun dnsNow(s: Status): String = when (s.dnsMode) {
@@ -522,6 +625,9 @@ class MainActivity : Activity() {
             else -> R.string.restriction_debugging
         }
     )
+
+    private fun dateTime(wallMs: Long): String =
+        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(wallMs))
 
     /** What's left of a duration read with the last [status], counted down locally. */
     private fun left(ms: Long) = if (ms <= 0) 0 else ms - (SystemClock.elapsedRealtime() - statusReadAt)
@@ -564,8 +670,8 @@ class MainActivity : Activity() {
     }
 
     private fun bindViews() {
-        ownerBanner = findViewById(R.id.ownerBanner)
-        setupHost = findViewById(R.id.setupHost)
+        setup = findViewById(R.id.setup)
+        setupChecks = findViewById(R.id.setupChecks)
         setupHostInput = findViewById(R.id.setupHostInput)
         setupHostMessage = findViewById(R.id.setupHostMessage)
         codeShow = findViewById(R.id.codeShow)
@@ -580,21 +686,29 @@ class MainActivity : Activity() {
         main = findViewById(R.id.main)
         statusLine = findViewById(R.id.statusLine)
         statusDetail = findViewById(R.id.statusDetail)
+        banner = findViewById(R.id.banner)
         problem = findViewById(R.id.problem)
         applyAgain = findViewById(R.id.applyAgain)
+        activeNow = findViewById(R.id.activeNow)
+        navInspector = findViewById(R.id.navInspector)
         lockedPanel = findViewById(R.id.lockedPanel)
         unlockInput = findViewById(R.id.unlockInput)
         unlockMessage = findViewById(R.id.unlockMessage)
         unlockButton = findViewById(R.id.unlockButton)
         unlockedPanel = findViewById(R.id.unlockedPanel)
+        relockButton = findViewById(R.id.relockButton)
+        strictSwitch = findViewById(R.id.strictSwitch)
+        strictMessage = findViewById(R.id.strictMessage)
+        settingsPanel = findViewById(R.id.settingsPanel)
         hostInput = findViewById(R.id.hostInput)
         hostMessage = findViewById(R.id.hostMessage)
         hostSave = findViewById(R.id.hostSave)
-        relockButton = findViewById(R.id.relockButton)
         regenerateButton = findViewById(R.id.regenerateButton)
         regenerateMessage = findViewById(R.id.regenerateMessage)
+        hardenedPanel = findViewById(R.id.hardenedPanel)
         hardenedSwitch = findViewById(R.id.hardenedSwitch)
         removePanel = findViewById(R.id.removePanel)
+        removeExplain = findViewById(R.id.removeExplain)
         removeInput = findViewById(R.id.removeInput)
         removeMessage = findViewById(R.id.removeMessage)
         removeConfirm = findViewById(R.id.removeConfirm)

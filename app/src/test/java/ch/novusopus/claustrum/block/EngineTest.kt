@@ -104,7 +104,7 @@ class EngineTest {
         val v = eval(s, usage = used)
         assertFalse(v.blocked)
         assertEquals(now.plusMinutes(1), v.recheckAt)
-        assertEquals(listOf(Warning("s", "Social", now.plusMinutes(1))), v.warnings)
+        assertEquals(listOf(Warning("s", "Social", now.plusMinutes(1), Period.HOUR)), v.warnings)
     }
 
     @Test
