@@ -1,4 +1,4 @@
-# Test checklist (on the phone) — Stage 2, Phase A (Guard mode)
+# Test checklist (on the phone) — Stage 2, Phases A and B (Guard mode)
 
 Run this after [setup](README.md#setup-guard-mode). Keep USB debugging on
 until the list is done (the commands below need it), then switch it off. Have
@@ -13,6 +13,8 @@ adb shell settings get secure enabled_accessibility_services   # contains ch.nov
 adb shell dumpsys package ch.novusopus.claustrum | grep WRITE_SECURE_SETTINGS   # granted=true (optional)
 adb shell dumpsys device_policy | grep -A3 "Admin (" | grep claustrum           # device admin active
 adb logcat -s Claustrum ClaustrumInspector
+adb shell cmd notification allow_listener ch.novusopus.claustrum/ch.novusopus.claustrum.ClaustrumNotifications   # notification access, if Settings won't
+adb shell dumpsys location | grep -i claustrum         # location requests while a place condition exists
 ```
 
 ADB commands that are refused often print nothing and still exit 0. Always
@@ -38,6 +40,9 @@ need one.
 - [ ] Without `WRITE_SECURE_SETTINGS` the optional item shows the `adb shell
       pm grant …` command, and "Kopieren" copies it. After running it and
       reopening Claustrum, the item says "Erteilt".
+- [ ] "Benachrichtigungszugriff" (optional) opens Claustrum's page under
+      notification access. There is no location item yet (it appears once a
+      schedule needs it).
 - [ ] All required items green, valid hostname: code shown, typed back,
       **Gesperrt**. "Strenger Modus" is on.
 
@@ -238,12 +243,158 @@ Then:
       main screen shows "Der Schutz ist aus". Switch it on again (no code
       needed): green, banner gone.
 
+## B1. Websites and keywords
+
+Test schedule "Web", Always, no apps, websites `example.com` and
+`wikipedia.org`, keyword `casino`. Locked:
+
+- [ ] In **Vanadium**: example.com, www.example.com and a subdomain page
+      (de.wikipedia.org) each go Back, then the block screen "example.com ist
+      gesperrt" (with the browser's icon). news.ch opens normally.
+- [ ] Typing `casino` into the address bar: block screen "Diese Seite ist
+      gesperrt" while typing (expected).
+- [ ] A page whose **title** contains "Casino" (search for one, open a
+      result): blocked.
+- [ ] The same in Brave, and in a Firefox-family browser if installed.
+      If one isn't caught: debug build, Inspector on, open the page, and look
+      for the browser's line `Adresse=… host=… Titel=…`. No line at all: the
+      address bar's view ID is wrong (see the window's `ids`).
+- [ ] Scroll a page down until the address bar hides, then follow a link to
+      example.com: still blocked.
+- [ ] **Andere Browser sperren** on, with a browser installed that isn't
+      supported (DuckDuckGo, say): the editor lists it; locked, it's blocked
+      as an app while the schedule blocks; Vanadium isn't.
+- [ ] **Time window** + website: example.com is free outside the window.
+- [ ] **Usage limit** 2 min/hour on a schedule with an app and its website
+      (e.g. Wikipedia app + wikipedia.org): a minute in the app plus a minute
+      on the site use it up; both are blocked, "Stundenkontingent
+      aufgebraucht".
+- [ ] **Allowlist** schedule with Vanadium allowed and reddit.com as a
+      website: Vanadium opens, reddit.com in it is blocked.
+- [ ] Unlocked: nothing blocked; time on a named site still counts (see the
+      statistics), other sites don't appear anywhere.
+
+## B2. Notifications
+
+- [ ] Schedule with a messaging app, "Benachrichtigungen ausblenden" on,
+      "Öffnen sperren" off, Always. Saving without notification access says
+      it's missing; Status & Einrichtung shows it required (red), the main
+      screen's banner too. Grant it.
+- [ ] Locked: a message to that app shows no notification (or it vanishes at
+      once); one already in the shade disappears within a minute. The app
+      itself opens normally.
+- [ ] Calls, the alarm clock and a playing media notification are untouched.
+- [ ] Unlocked: notifications come through. After relocking, those still in
+      the shade go within a minute.
+- [ ] A time window: notifications come through outside it.
+- [ ] Locked: Settings › Notifications › Device & app notifications (or
+      "Notification access") bounces; unlocked it opens. With Claustrum's
+      access switched off, the page opens locked too (to switch it back on).
+
+## B3. Location and Wi-Fi
+
+- [ ] Add a **place** condition: Android asks for the location (only now),
+      then Claustrum explains "Immer erlauben" and opens the page. Locating
+      fills in the coordinates (± metres shown). Radius 200 m, "im Kreis".
+- [ ] At that place, locked: the schedule blocks ("Am gewählten Ort"). Walk
+      or drive out of the circle: released within a few minutes (a new fix is
+      needed). Back in: blocked again.
+- [ ] "Ausserhalb" instead: the opposite.
+- [ ] Location switched off (quick settings): the place is unknown. Without
+      "unbekannt zählt als erfüllt" the schedule doesn't block; with it, it
+      does ("Standort unbekannt").
+- [ ] **Wi-Fi**: "Aktuelles WLAN übernehmen" fills in the network's name.
+      Connected: blocks ("Im WLAN „…“"); Wi-Fi off: released within seconds.
+- [ ] With network location off (GrapheneOS default), indoors: note how long
+      a first fix takes, and whether the place stays unknown.
+- [ ] Locked, once "Immer erlauben" is granted: Claustrum's location
+      permission page bounces; Status & Einrichtung shows location green.
+
+## B4. Strict Mode's extras
+
+Main screen › "Extras des strengen Modus". Switch each on while locked
+(allowed), test it locked, then try to switch it off locked (refused,
+"„…“ aus"), and check it's gone while unlocked.
+
+- [ ] **Installieren sperren**: installing an APK from Files: the system
+      prompt "Möchtest du diese App installieren?" bounces. In GrapheneOS
+      Apps, Aurora or F-Droid, an app page with "Installieren" bounces; the
+      updates list doesn't. Updating an installed app (newer APK) still works.
+- [ ] **Deinstallieren sperren**: uninstalling any app (long-press › App info
+      › Uninstall, or drag to Uninstall) bounces.
+- [ ] **Übersicht sperren**: the Recents gesture/button bounces to the home
+      screen. The home screen itself never bounces (if it does: Inspector,
+      note the launcher's `ids`; the loop breaker stops it within 10 s).
+- [ ] **Ganze Einstellungen sperren**: Settings from the launcher bounces;
+      quick settings › long-press Wi-Fi opens the Internet page, and
+      Bluetooth, VPN and Network & internet stay open.
+- [ ] **Wartezeit** 2 min: the right code shows "Code richtig – entsperrt in
+      1:59", counting down; the unlock button is disabled. After 2 minutes:
+      unlocked, notification "Claustrum ist entsperrt", also with the app
+      closed. "Warten abbrechen" gives it up. A reboot during the wait drops it.
+- [ ] **Nur am Ladegerät**: unplugged, the code is refused without counting
+      as a wrong attempt ("Entsperren geht nur am Ladegerät"); plugged in, it
+      unlocks. With a cooldown, unplugging before it ends cancels it with a
+      notification.
+- [ ] **Nur ausserhalb der Zeitpläne**: inside a schedule's window the code
+      is refused, "erst … ab HH:MM"; the locked screen shows the time. An
+      "Immer" schedule alone doesn't stop the code.
+- [ ] Strict Mode off (unlocked), relock: none of the extras apply.
+
+## B5. Strict Mode, Phase B rules (locked)
+
+Saves while locked:
+
+- [ ] Adding a website or keyword; replacing `m.example.com` by
+      `example.com`; "Andere Browser sperren" on.
+- [ ] "Benachrichtigungen ausblenden" on; "Öffnen sperren" on.
+- [ ] A bigger radius ("im Kreis"); one more Wi-Fi network; "unbekannt zählt
+      als erfüllt" on.
+
+Refused while locked:
+
+- [ ] Removing a website or keyword; `example.com` → `m.example.com`.
+- [ ] "Andere Browser sperren", "Benachrichtigungen ausblenden" or "Öffnen
+      sperren" off.
+- [ ] A smaller radius; removing a network; adding a place or Wi-Fi
+      condition to an existing schedule (adding a condition loosens).
+
+## B6. Statistics
+
+- [ ] "Statistik" › Tag: today's bars per hour, screen time, opens, blocked
+      attempts, hidden notifications; the list per app, named websites as
+      "Website …", keyword blocks as "Stichwort „…“". ‹ › go to other days,
+      not past today.
+- [ ] Woche: seven bars Mo–So.
+- [ ] "Statistik löschen" locked: everything before today is gone, today's
+      stays (and a used-up limit stays used up). Unlocked: everything goes.
+
+## B7. Widgets
+
+- [ ] Add "Schnellsperre": "Aus · Apps wählen" until a Quick Block has had
+      apps. After one ended: "1 h starten" starts it with the same apps
+      ("Schnellsperre bis HH:MM"), the widget then shows "bis HH:MM ·
+      Beenden". Locked, "Beenden" says it needs the code and opens Claustrum;
+      unlocked it ends it.
+- [ ] Add "Limits heute": one line per schedule with limits, "noch N min",
+      "Öffnungen 1/3", "aufgebraucht". It follows use within about 30 s while
+      the screen is on.
+
+## B8. Templates
+
+- [ ] "Neuer Zeitplan" › Arbeitszeit / Nacht / Social Media: the editor opens
+      filled in (installed social apps and their websites; for Nacht the
+      alarm clock as allowed). Nothing is saved until "Speichern"; Back
+      discards it.
+
 ## 11. Update in place
 
 - [ ] Unlock, `./release.sh` on the Mac (the printed certificate digest
       matches the README), `adb install -r ~/Desktop/claustrum-release.apk`.
       Still unlocked with the remaining time; schedules, Quick Block and
       counters are unchanged; accessibility and device admin are still on.
+- [ ] From 0.2.0 to 0.3.0: Phase A's schedules read as before (websites
+      empty, "Öffnen sperren" on), today's counters are still there.
 
 ## 12. Remove
 

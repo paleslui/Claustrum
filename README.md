@@ -1,8 +1,8 @@
 # Claustrum
 
-Claustrum blocks apps on schedules, keeps Android's **Private DNS** on your
-NextDNS hostname, and protects its own settings. It's a replacement for
-AppBlock. Loosening any of it takes a 32-character code that exists only on
+Claustrum blocks apps, websites and notifications on schedules, keeps
+Android's **Private DNS** on your NextDNS hostname, and protects its own
+settings. It's a replacement for AppBlock. Loosening any of it takes a 32-character code that exists only on
 paper. It is friction, not surveillance: Claustrum has **no network access**
 and no analytics, and everything it counts stays on the phone.
 
@@ -16,15 +16,16 @@ It works in one of two modes:
   [Device-owner mode](#device-owner-mode)). Android then also enforces user
   restrictions itself. Everything else is the same.
 
-**Stage 2, Phase A (now):** app blocking, the Settings guard, Strict Mode,
-setup and health. [Phase B](#planned-phase-b) adds website and notification
-blocking, location/Wi-Fi conditions and statistics.
+**Stage 2 (Phases A and B):** app, website and notification blocking, time,
+limit, location and Wi-Fi conditions, the Settings guard, Strict Mode and its
+extras, statistics, widgets, templates, setup and health.
 
 ## Locked and unlocked
 
 **Locked** is the normal state. While locked:
 
-- apps are blocked by your **schedules** and the **Quick Block**;
+- apps and websites are blocked, and notifications hidden, by your
+  **schedules**; apps also by the **Quick Block**;
 - protected **Settings screens** are bounced to the home screen with
   "Gesperrt – Code nötig" ([list below](#the-settings-guard));
 - **Strict Mode** allows only tightening the rules;
@@ -42,16 +43,31 @@ the remaining time still counts, but never more than 20 minutes.
 
 ### Schedules
 
-A schedule has a name, an icon, a list of apps and one or more
-**conditions**. It blocks its apps while **all** of its conditions hold
-(AND). Schedules may overlap, and an app is blocked if any schedule blocks it.
+A schedule has a name, an icon, what it applies to, what it blocks, and one
+or more **conditions**. It blocks while **all** of its conditions hold (AND).
+Schedules may overlap, and something is blocked if any schedule blocks it.
+
+**What it applies to:** apps (or, as an allowlist, all apps but some),
+[websites and keywords](#websites-and-keywords), and optionally "Andere
+Browser sperren", the browsers whose address Claustrum can't read.
+
+**What it blocks:** "Öffnen sperren" (the block screen) and/or
+"Benachrichtigungen ausblenden" ([notifications](#notifications)), at least one.
 
 | Condition | Holds | Resets |
 |---|---|---|
 | **Zeitfenster** (time) | inside one of its windows on its weekdays. Several windows per condition. A window that ends before it starts runs past midnight (22:00–06:00) and belongs to the day it starts. 00:00–00:00 is the whole day | — |
 | **Nutzungslimit** (usage) | once the schedule's apps, **added together**, were in front N minutes this hour or today | every full hour (:00) or at 00:00 |
 | **Öffnungslimit** (opens) | once the schedule's apps, added together, were opened N times this hour or today. An app that's already open stays open; only the next open is refused | :00 or 00:00 |
+| **Ort** (place) | while the phone is inside (or outside) a circle: a point, from the current location or typed coordinates, and a radius of 50 m to 50 km. No map | — |
+| **WLAN** (Wi-Fi) | while connected to one of the named networks (exact names) | — |
 | **Immer** (always) | always | — |
+
+Limits count the schedule's apps **and websites** together. For place and
+Wi-Fi, "Ist … unbekannt, gilt die Bedingung als erfüllt" decides what happens
+without a location (none for 20 minutes, location switched off, permission
+taken away) or without the network's name. Off by default: unknown doesn't
+block.
 
 Hours and days are local time. Around daylight saving time the clock on the
 wall counts: windows follow it, the skipped hour in spring doesn't exist, and
@@ -62,7 +78,45 @@ gewählten". Every app with a launcher icon that isn't listed is blocked,
 including apps installed later.
 
 **Quick Block:** block selected apps now, for 30 minutes to 4 hours, until a
-time, or indefinitely.
+time, or indefinitely. Ending it keeps its apps for the next start (and for
+the widget).
+
+**Templates:** "Neuer Zeitplan" offers *Arbeitszeit* (Mo–Fr 08:00–17:00,
+social media apps and sites), *Nacht* (every day 22:00–06:00, everything but
+the alarm clock, as an allowlist) and *Social Media* (10 minutes per hour,
+apps and sites together). Each just fills in the editor; nothing is saved
+until "Speichern".
+
+### Websites and keywords
+
+In the supported browsers Claustrum reads the **address bar** (one lookup by
+view ID; for keywords also the page's title) and blocks:
+
+- **websites**, given as domains: `instagram.com` covers `m.instagram.com`
+  too, and `www.` doesn't matter;
+- **keywords** (at least 3 characters): any page whose address or title
+  contains one, in any case. This includes what's being typed into the
+  address bar.
+
+A blocked page gets Back (so the browser leaves it), then the block screen.
+Supported: Vanadium, Brave, Chromium, Chrome, Cromite, Bromite, Kiwi,
+Vivaldi, Edge, and Firefox with its forks (Fennec, Mull, IronFox, Iceraven,
+Focus, Tor Browser), listed in `DetectionRules.BROWSERS`. Any other app that
+opens web addresses is "unsupported": with "Andere Browser sperren" it's
+blocked as an app while the schedule blocks. Websites are blocked in allowlist
+schedules too.
+
+Time and opens count only for the sites a schedule names, under the most
+specific matching domain. No other address is stored anywhere.
+
+### Notifications
+
+With "Benachrichtigungen ausblenden", a notification listener dismisses the
+notifications of the schedule's apps while it blocks: as they arrive, and
+once a minute (or when the rules or the surroundings change) those already
+there. It needs **notification access** (Status & Einrichtung). Calls,
+media, and notifications of running services can't be dismissed by anyone and
+stay. Claustrum keeps only the count per app and hour, for the statistics.
 
 ### The block screen
 
@@ -81,6 +135,9 @@ in front), a notification warns you.
   sign-in it started, from a share sheet) is the same session, however many
   apps were in between. Screen off and on again isn't an open.
 - A **picture-in-picture** window counts as well, on its own.
+- A **website** a schedule names counts while it's shown in the browser in
+  front, alongside the browser's own time. Opening it counts as an open, with
+  the same one-minute grace.
 - Counters are kept per app and local hour in a database in app-private
   storage. They survive restarts and reboots and are kept for 60 days.
   Nothing leaves the phone.
@@ -108,8 +165,11 @@ and **loosening** needs the code (an unlock first):
 | more time windows or weekdays, longer windows | fewer windows or weekdays, shorter windows |
 | a lower limit; "per day" instead of "per hour" | a higher limit; "per hour" instead of "per day" |
 | removing a condition | **adding** a condition |
+| adding websites (or a parent domain), keywords (or a shorter one they contain), "other browsers" | removing them |
+| switching on "Öffnen sperren" or "Benachrichtigungen ausblenden" | switching either off |
+| a bigger circle (outside: a smaller one), more Wi-Fi networks, "unknown counts" on | the reverse |
 | starting, extending or adding apps to the Quick Block | ending, shortening or removing apps from it |
-| switching Strict Mode on | switching it off |
+| switching Strict Mode, or one of its [extras](#strict-modes-extras), on; a longer cooldown | switching it off; a shorter cooldown |
 
 Adding a condition counts as **loosening**. That's deliberate: a schedule
 blocks only while all of its conditions hold, so every extra condition makes
@@ -118,9 +178,28 @@ Names and icons can always be changed.
 
 If the stored rules ever can't be read, nothing is saved over them while
 locked; unlock first. The rule behind the table: a change is accepted while locked only if
-whenever the old rules would block an app, the new ones would too
-(`block/Strictness.kt`, unit-tested). Every change, from any screen, goes
-through that one check.
+whenever the old rules would block something, the new ones would too
+(`block/Strictness.kt`, unit-tested). Every change, from any screen or the
+widget, goes through that one check.
+
+### Strict Mode's extras
+
+Main screen › "Extras des strengen Modus". Each one comes **on top of the
+code, never instead of it**. They apply while locked and Strict Mode is on.
+Like any rule, each can be switched on any time, and off only unlocked.
+
+| Extra | While locked |
+|---|---|
+| **Installieren sperren** | the system's install prompt for a new app and the stores' "Install" buttons (GrapheneOS Apps, Play, Aurora, F-Droid, Droid-ify, Neo Store, Accrescent, Obtainium) are bounced. Updates stay allowed |
+| **Deinstallieren sperren** | the uninstall prompt for any app is bounced |
+| **Übersicht sperren** | Recents is bounced. It's recognised by its own buttons; if a launcher ever made the home screen look like it, three bounces in 10 s pause this for 30 s rather than loop |
+| **Ganze Einstellungen sperren** | all of Settings except Wi-Fi, Bluetooth, VPN and Network & internet. Claustrum's own setup pages then need an unlock too |
+| **Wartezeit nach dem Code** (2, 5 or 10 min) | a correct code unlocks only after the wait (exact alarm, notification). A reboot ends the wait; it can be given up |
+| **Nur am Ladegerät entsperren** | the code unlocks only while plugged in (charging or paused at GrapheneOS's limit) |
+| **Nur ausserhalb der Zeitpläne entsperren** | the code unlocks only outside the schedules' time windows and a timed Quick Block. Schedules without a window, an indefinite Quick Block and a week without a free minute don't count, so the code always stays a way out |
+
+Charger and schedules are checked before the code, so a refusal costs no
+attempt, and the screen says when unlocking will be possible.
 
 ## The Settings guard
 
@@ -134,17 +213,21 @@ nötig". While unlocked they open normally.
 | **Accessibility** settings, and Claustrum's page in them | switching the guard off |
 | **Device admin apps**, and Claustrum's deactivation page (only while Claustrum is admin; otherwise that page is how to activate it again) | uninstalling |
 | Claustrum's **App info**, and its sub-pages with the app header (storage: clear data) | force stop, clear data, uninstall |
+| **Notification access**, and Claustrum's page in it (only while it has access; otherwise that's how to grant it) | notification blocking |
+| Claustrum's **location permission** page (only once it's allowed all the time; until then that's how to allow it) | place and Wi-Fi conditions |
 | The **uninstall prompt** for Claustrum (launcher, app store, App info) | uninstalling |
 | **Developer options**, wireless debugging | ADB |
 | **Date & time** | moving the clock would end time windows and reset limits. Not in the original list; added because it's a way around every time-based rule |
+| With [Strict Mode's extras](#strict-modes-extras): install prompts and store buttons, uninstall prompts, Recents, all of Settings | as chosen |
 
 How each screen is recognised (package and class first, then view IDs, then
 German and English titles) is in **one commented file**,
 [`DetectionRules.kt`](app/src/main/java/ch/novusopus/claustrum/guard/DetectionRules.kt).
 Android versions and GrapheneOS releases move things around. Calibrate with the
 **Inspector**: in the **debug build**, main screen › "Inspector (Debug)" ›
-"Fenster protokollieren". It logs package, class, titles, view IDs, texts and
-browser address bars of every window, in the app and to logcat:
+"Fenster protokollieren". It logs package, class, titles, view IDs, texts,
+and what the guard reads in browsers (address, host, title), in the app and
+to logcat:
 
 ```bash
 adb logcat -s ClaustrumInspector
@@ -171,6 +254,14 @@ it guards nothing and only logs.
      Usage access.
    - **Benachrichtigungen** (required): for the limit warning and "Schutz ist
      aus".
+   - **Benachrichtigungszugriff** (optional; required once a schedule hides
+     notifications).
+   - **Standort „Immer erlauben“**: listed only once a schedule has a place or
+     Wi-Fi condition. The editor asks for the permission when such a
+     condition is added, then sends you to "Allow all the time". The location
+     must be switched on (also for Wi-Fi names). On GrapheneOS, network
+     location is off by default; then Claustrum asks the satellites every 10
+     minutes, and indoors the location may stay unknown.
    - **Private DNS selbst zurücksetzen** (optional, recommended): only ADB can
      grant this. With USB debugging on, once:
 
@@ -226,10 +317,13 @@ Unchanged from stage 1:
 
 | Permission | Why |
 |---|---|
-| Accessibility service (`BIND_ACCESSIBILITY_SERVICE`, switched on by you) | Which app is in front; recognising the protected Settings screens. It reads window contents only in Settings, the package installer and the permission controller (and, with the Inspector on in the debug build, everywhere). |
+| Accessibility service (`BIND_ACCESSIBILITY_SERVICE`, switched on by you) | Which app is in front; recognising the protected screens; the browsers' address bars. It reads window contents only in Settings, the package installer and the permission controller, the supported browsers' address bar (and page title, for keywords), and with Strict Mode's extras the app stores and the launcher's Recents (with the Inspector on in the debug build, everywhere) |
+| Notification listener (`BIND_NOTIFICATION_LISTENER_SERVICE`, notification access granted by you) | Hiding notifications. Keeps only counts |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION` (asked for only when a place or Wi-Fi condition is added) | Place conditions; Wi-Fi names (Android shows them only with location). Android's own providers; the fix stays in memory |
+| `ACCESS_WIFI_STATE` | Wi-Fi conditions |
 | Device admin (activated by you, no policies) | Uninstalling needs a deactivation first |
 | `PACKAGE_USAGE_STATS` (Usage access, granted by you) | Requested now, not read yet: Phase A counts from the accessibility service alone. It's the fallback for usage accounting if that turns out unreliable on the phone, without a new setup step |
-| `POST_NOTIFICATIONS` | Limit warning, "Schutz ist aus" |
+| `POST_NOTIFICATIONS` | Limit warning, "Schutz ist aus", unlocked after the cooldown |
 | `WRITE_SECURE_SETTINGS` (optional, ADB only) | Put Private DNS back; switch the accessibility service back on after Safe Mode |
 | `ACCESS_NETWORK_STATE` | Read which Private DNS server the network uses, for the health screen. No network access |
 | `RECEIVE_BOOT_COMPLETED` | Re-apply the lock after a reboot |
@@ -268,11 +362,29 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradle
 
 | Where | What |
 |---|---|
-| `block/` | Pure Kotlin, unit-tested: the model (`Schedule`, `Condition`, `QuickBlock`, `Rules`), `Engine` (is this app blocked, why, until when), `Strictness`, `TimeRules`/`Periods` (windows, midnight, DST), `UsageTracker`, `RulesJson` |
-| `guard/` | `DetectionRules` (the one rules file) and `ScreenMatcher` (tested), `RulesStore` (storage + Strict Mode's gate), `Usage` (SQLite counters), `SecureSettings`, `Health`, `Apps` (never-blockable list), `Inspector`, `Notifier`, `BlockText` |
-| `ClaustrumGuard` | The accessibility service |
-| `Locker`, `Owner` | The lock state machine; device-owner specifics |
-| `ui/`, `MainActivity`, `BlockActivity` | Screens |
+| `block/` | Pure Kotlin, unit-tested: the model (`Schedule`, `Condition`, `QuickBlock`, `StrictExtras`, `Rules`), `Engine` (is this app, page or notification blocked, why, until when), `Strictness`, `Friction` (when the code may unlock), `Sites` (domains, keywords), `Geo`, `TimeRules`/`Periods` (windows, midnight, DST), `UsageTracker`, `RulesJson`, `Templates` |
+| `guard/` | `DetectionRules` (the one rules file) and `ScreenMatcher` (tested), `RulesStore` (storage + Strict Mode's gate), `Usage` (SQLite counters and statistics), `Signals` (location, Wi-Fi), `SecureSettings`, `Health`, `Apps` (never-blockable list, browsers), `Inspector`, `Notifier`, `BlockText` |
+| `ClaustrumGuard`, `ClaustrumNotifications` | The accessibility service; the notification listener |
+| `Locker`, `Owner` | The lock state machine (with the unlock friction); device-owner specifics |
+| `ui/`, `widget/`, `MainActivity`, `BlockActivity` | Screens; the two widgets |
+
+## Statistics
+
+Main screen › "Statistik": per day (bars per hour) or week (bars per day),
+screen time, opens, blocked attempts and hidden notifications, then per app,
+per named website and per keyword. All from the counters on the phone (kept
+60 days). "Statistik löschen" deletes them; while locked, today's stay,
+because the day's and hour's limits count them.
+
+## Widgets
+
+- **Schnellsperre:** shows whether a Quick Block runs; "1 h starten" starts
+  one for an hour with the apps it had last; "Beenden" ends it (through
+  Strict Mode: while locked that needs the code, and Claustrum opens).
+- **Limits heute:** what's left of each schedule's usage and open limits.
+
+Both update when the rules change and, while the screen is on, every 30
+seconds with the guard.
 
 ## Release key
 
@@ -353,6 +465,17 @@ It's friction, not a vault. Things Claustrum can't stop in Guard mode:
   (chat heads, floating players) aren't covered either, and background audio
   of a blocked app keeps playing.
 - **Apps without a launcher icon** aren't covered by allowlist mode.
+- **Websites inside apps** (in-app browsers, WebViews, custom tabs of an
+  unsupported browser) aren't covered; only the supported browsers' address
+  bar is read. Block the app instead. A browser's address bar that the rules
+  don't recognise (after an update) means its pages aren't checked: calibrate
+  with the Inspector, or use "Andere Browser sperren" plus one supported browser.
+- **Location and Wi-Fi** depend on Android knowing them. Switching the
+  location off (quick settings) makes them unknown; whether that blocks is
+  the condition's "unknown counts" choice.
+- **Installing without a prompt**: `adb install`, and stores with system
+  privileges (GrapheneOS Apps, Play) if their button isn't recognised.
+  Updates are never blocked.
 - **The NextDNS dashboard.** Claustrum enforces the hostname, not what the
   profile blocks. Anyone logged in at my.nextdns.io can unblock YouTube in
   seconds. Make the NextDNS account password random, write it on the code paper,
@@ -415,12 +538,3 @@ Einstellungen) adds the ADB block from the next lock on; after unlocking,
 switch USB debugging back on by hand. Remove gives up device ownership
 (`adb shell dpm list-owners` lists nothing afterwards). The stage-1 checklist
 for this mode is in git history (`TESTING.md` at v0.1.0).
-
-## Planned (Phase B)
-
-Website and keyword blocking in browsers (address bar via accessibility; the
-Inspector already logs it), notification blocking per schedule, location and
-Wi-Fi conditions, Strict Mode extras (no installs/uninstalls, no Recents, all
-of Settings except Wi-Fi/Bluetooth/VPN, unlock cooldown or charger), local
-statistics, widgets, templates. The model, the rules file and the counters
-are built for it.
