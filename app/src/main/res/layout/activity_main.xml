@@ -345,6 +345,13 @@
                 android:text="@string/strict_explain"
                 android:textSize="13sp" />
 
+            <Button
+                android:id="@+id/navStrict"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/nav_strict" />
+
             <TextView
                 android:id="@+id/strictMessage"
                 android:layout_width="match_parent"

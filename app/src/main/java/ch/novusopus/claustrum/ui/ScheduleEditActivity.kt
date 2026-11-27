@@ -1,5 +1,6 @@
 package ch.novusopus.claustrum.ui
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.TimePickerDialog
@@ -18,16 +19,23 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import ch.novusopus.claustrum.Locker
 import ch.novusopus.claustrum.R
 import ch.novusopus.claustrum.block.Condition
+import ch.novusopus.claustrum.block.LatLon
 import ch.novusopus.claustrum.block.Period
 import ch.novusopus.claustrum.block.Rules
+import ch.novusopus.claustrum.block.RulesJson
 import ch.novusopus.claustrum.block.Schedule
+import ch.novusopus.claustrum.block.Sites
 import ch.novusopus.claustrum.block.TargetMode
+import ch.novusopus.claustrum.block.Templates
 import ch.novusopus.claustrum.block.TimeWindow
 import ch.novusopus.claustrum.guard.Apps
+import ch.novusopus.claustrum.guard.Health
 import ch.novusopus.claustrum.guard.RulesStore
+import ch.novusopus.claustrum.guard.Signals
 import ch.novusopus.claustrum.ui.Ui.add
 import ch.novusopus.claustrum.ui.Ui.note
 import java.time.DayOfWeek
@@ -37,27 +45,44 @@ import java.util.UUID
 /**
  * Edits one schedule as a draft; nothing changes until "Speichern". While
  * locked in Strict Mode the save is refused if it loosens anything
- * ([RulesStore.update]), and the screen says what and why.
+ * ([RulesStore.update]), and the screen says what and why. A new schedule
+ * may start from a [Templates.Kind].
+ *
+ * The location permission is asked for here, and only here: when a place
+ * or Wi-Fi condition is added.
  */
 class ScheduleEditActivity : Activity() {
 
     companion object {
         private const val EXTRA_ID = "id"
+        private const val EXTRA_TEMPLATE = "template"
         private const val PICK_APPS = 1
+        private const val REQUEST_LOCATION = 11
+        private const val REQUEST_BACKGROUND = 12
         val ICONS = listOf("📵", "🌙", "💼", "📚", "🎮", "🍽️", "🧘", "⏰", "🔒", "📱")
 
-        fun intent(context: Context, id: String?): Intent =
-            Intent(context, ScheduleEditActivity::class.java).putExtra(EXTRA_ID, id)
+        fun intent(context: Context, id: String?, template: Templates.Kind? = null): Intent =
+            Intent(context, ScheduleEditActivity::class.java).putExtra(EXTRA_ID, id).putExtra(EXTRA_TEMPLATE, template?.name)
     }
 
     private lateinit var draft: Schedule
     private var isNew = true
+    /** A place or Wi-Fi condition waiting for the location permission. */
+    private var afterLocation: (() -> Unit)? = null
 
     private lateinit var nameInput: EditText
     private lateinit var iconRow: LinearLayout
     private lateinit var enabledSwitch: Switch
     private lateinit var appsButton: Button
     private lateinit var appsText: TextView
+    private lateinit var sitesButton: Button
+    private lateinit var sitesText: TextView
+    private lateinit var keywordsButton: Button
+    private lateinit var keywordsText: TextView
+    private lateinit var unsupportedBox: CheckBox
+    private lateinit var unsupportedText: TextView
+    private lateinit var launchBox: CheckBox
+    private lateinit var notificationsBox: CheckBox
     private lateinit var conditionsBox: LinearLayout
     private lateinit var message: TextView
     private lateinit var saveButton: Button
@@ -67,7 +92,10 @@ class ScheduleEditActivity : Activity() {
         val scheduleId = intent.getStringExtra(EXTRA_ID)
         val existing = scheduleId?.let { wanted -> RulesStore.get(this).schedules.firstOrNull { it.id == wanted } }
         isNew = existing == null
-        draft = existing ?: Schedule(UUID.randomUUID().toString(), getString(R.string.edit_name_default), ICONS.first())
+        val template = intent.getStringExtra(EXTRA_TEMPLATE)?.let { name -> Templates.Kind.entries.firstOrNull { it.name == name } }
+        draft = existing
+            ?: template?.let { Templates.schedule(it, UUID.randomUUID().toString(), getString(templateName(it)), Apps.launchable(this)) }
+            ?: Schedule(UUID.randomUUID().toString(), getString(R.string.edit_name_default), ICONS.first())
 
         val page = Ui.page(this, getString(if (isNew) R.string.edit_title_new else R.string.edit_title))
 
@@ -105,6 +133,32 @@ class ScheduleEditActivity : Activity() {
         }, topDp = 8, wrap = true) as Button
         appsText = page.add(Ui.small(this)) as TextView
 
+        page.add(Ui.text(this, getString(R.string.edit_web), bold = true), topDp = 24)
+        page.add(Ui.small(this, getString(R.string.edit_web_explain)), topDp = 2)
+        sitesButton = page.add(Ui.button(this, "") { editSites() }, topDp = 8, wrap = true) as Button
+        sitesText = page.add(Ui.small(this)) as TextView
+        keywordsButton = page.add(Ui.button(this, "") { editKeywords() }, topDp = 8, wrap = true) as Button
+        keywordsText = page.add(Ui.small(this)) as TextView
+        unsupportedBox = page.add(CheckBox(this).apply {
+            setText(R.string.edit_unsupported)
+            isChecked = draft.blockUnsupportedBrowsers
+            setOnCheckedChangeListener { _, checked -> draft = draft.copy(blockUnsupportedBrowsers = checked) }
+        }, topDp = 8) as CheckBox
+        unsupportedText = page.add(Ui.small(this)) as TextView
+
+        page.add(Ui.text(this, getString(R.string.edit_what), bold = true), topDp = 24)
+        launchBox = page.add(CheckBox(this).apply {
+            setText(R.string.edit_block_launch)
+            isChecked = draft.blockLaunch
+            setOnCheckedChangeListener { _, checked -> draft = draft.copy(blockLaunch = checked) }
+        }) as CheckBox
+        notificationsBox = page.add(CheckBox(this).apply {
+            setText(R.string.edit_block_notifications)
+            isChecked = draft.blockNotifications
+            setOnCheckedChangeListener { _, checked -> draft = draft.copy(blockNotifications = checked) }
+        }) as CheckBox
+        page.add(Ui.small(this, getString(R.string.edit_block_notifications_explain)), topDp = 2)
+
         page.add(Ui.text(this, getString(R.string.edit_conditions), bold = true), topDp = 24)
         page.add(Ui.small(this, getString(R.string.edit_conditions_explain)), topDp = 2)
         conditionsBox = page.add(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }) as LinearLayout
@@ -120,7 +174,23 @@ class ScheduleEditActivity : Activity() {
         }
         renderIcons()
         renderApps()
+        renderWeb()
         renderConditions()
+    }
+
+    private fun templateName(kind: Templates.Kind) = when (kind) {
+        Templates.Kind.WORK -> R.string.template_work
+        Templates.Kind.NIGHT -> R.string.template_night
+        Templates.Kind.SOCIAL -> R.string.template_social
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_LOCATION) {
+            val then = afterLocation
+            afterLocation = null
+            if (Signals.hasLocationPermission(this)) then?.invoke() else message.note(getString(R.string.location_denied))
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -153,6 +223,79 @@ class ScheduleEditActivity : Activity() {
         appsText.text = if (labels.isEmpty()) getString(R.string.edit_apps_none) else labels.joinToString(", ")
     }
 
+    private fun renderWeb() {
+        sitesButton.text = getString(R.string.edit_sites, draft.sites.size)
+        sitesText.note(draft.sites.sorted().joinToString(", ").ifEmpty { null })
+        keywordsButton.text = getString(R.string.edit_keywords, draft.keywords.size)
+        keywordsText.note(draft.keywords.sorted().joinToString(", ").ifEmpty { null })
+        val others = Apps.unsupportedBrowsers(this).map { Apps.label(this, it) }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+        unsupportedText.text = if (others.isEmpty()) {
+            getString(R.string.edit_unsupported_none)
+        } else {
+            getString(R.string.edit_unsupported_list, others.joinToString(", "))
+        }
+    }
+
+    /** One per line; what isn't a domain is shown back and not taken. */
+    private fun editSites() = editList(
+        title = getString(R.string.edit_sites_title),
+        hint = getString(R.string.edit_sites_hint),
+        current = draft.sites,
+        parse = Sites::normalize,
+        invalid = R.string.edit_sites_invalid,
+    ) { draft = draft.copy(sites = it); renderWeb() }
+
+    private fun editKeywords() = editList(
+        title = getString(R.string.edit_keywords_title),
+        hint = getString(R.string.edit_keywords_hint),
+        current = draft.keywords,
+        parse = Sites::normalizeKeyword,
+        invalid = R.string.edit_keywords_invalid,
+    ) { draft = draft.copy(keywords = it); renderWeb() }
+
+    private fun editList(
+        title: String,
+        hint: String,
+        current: Set<String>,
+        parse: (String) -> String?,
+        invalid: Int,
+        done: (Set<String>) -> Unit,
+    ) {
+        val view = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = Ui.dp(context, 20)
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        view.add(Ui.small(this, hint))
+        val input = view.add(EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minLines = 4
+            gravity = Gravity.TOP
+            setText(current.sorted().joinToString("\n"))
+        }) as EditText
+        val error = view.add(Ui.small(this).apply { setTextColor(Ui.errorColor(context)) }) as TextView
+        error.note(null)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(android.widget.ScrollView(this).apply { addView(view) })
+            .setPositiveButton(R.string.ok, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val lines = input.text.split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() }
+                val bad = lines.filter { parse(it) == null }
+                if (bad.isNotEmpty()) {
+                    error.note(getString(invalid, bad.joinToString(", ")))
+                } else {
+                    done(lines.mapNotNullTo(sortedSetOf(), parse))
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun renderConditions() {
         conditionsBox.removeAllViews()
         draft.conditions.forEachIndexed { index, condition ->
@@ -183,13 +326,16 @@ class ScheduleEditActivity : Activity() {
 
     private fun addCondition() {
         val kinds = arrayOf(
-            getString(R.string.cond_time), getString(R.string.cond_usage), getString(R.string.cond_launches), getString(R.string.cond_always),
+            getString(R.string.cond_time), getString(R.string.cond_usage), getString(R.string.cond_launches),
+            getString(R.string.cond_place), getString(R.string.cond_wifi), getString(R.string.cond_always),
         )
         AlertDialog.Builder(this).setTitle(R.string.edit_condition_add).setItems(kinds) { _, which ->
             val template = when (which) {
                 0 -> Condition.Time(DayOfWeek.entries.take(5).toSet(), listOf(TimeWindow(9 * 60, 17 * 60)))
                 1 -> Condition.UsageLimit(30, Period.DAY)
                 2 -> Condition.LaunchLimit(5, Period.DAY)
+                3 -> Condition.Place(LatLon(0.0, 0.0), 200)
+                4 -> Condition.Wifi(emptySet())
                 else -> Condition.Always
             }
             val add = { c: Condition ->
@@ -197,8 +343,13 @@ class ScheduleEditActivity : Activity() {
                 val rest = draft.conditions.filter { it != Condition.Always }
                 draft = draft.copy(conditions = if (c == Condition.Always && rest.isNotEmpty()) draft.conditions else rest + c)
                 renderConditions()
+                if (c is Condition.Place || c is Condition.Wifi) askBackgroundLocation()
             }
-            if (template == Condition.Always) add(template) else edit(template, add)
+            when (template) {
+                Condition.Always -> add(template)
+                is Condition.Place, is Condition.Wifi -> withLocation { edit(template, add) }
+                else -> edit(template, add)
+            }
         }.show()
     }
 
@@ -210,7 +361,170 @@ class ScheduleEditActivity : Activity() {
         is Condition.LaunchLimit -> editLimit(getString(R.string.cond_launches), getString(R.string.dlg_count), condition.count, condition.period) { n, p ->
             done(Condition.LaunchLimit(n, p))
         }
-        Condition.Always, is Condition.Place, is Condition.Wifi -> done(condition)
+        is Condition.Place -> withLocation { editPlace(condition, done) }
+        is Condition.Wifi -> withLocation { editWifi(condition, done) }
+        Condition.Always -> done(condition)
+    }
+
+    /** Runs [then] once Claustrum may use the location (asking for it now if not). */
+    private fun withLocation(then: () -> Unit) {
+        if (Signals.hasLocationPermission(this)) return then()
+        afterLocation = then
+        requestPermissions(
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQUEST_LOCATION,
+        )
+    }
+
+    /** The guard looks in the background: "Allow all the time". Android shows that choice on its own page. */
+    private fun askBackgroundLocation() {
+        if (Signals.hasBackgroundLocation(this)) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.location_background_title)
+            .setMessage(R.string.location_background_text)
+            .setPositiveButton(R.string.location_background_open) { _, _ ->
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), REQUEST_BACKGROUND)
+            }
+            .setNegativeButton(R.string.later, null)
+            .show()
+    }
+
+    private fun dialogColumn() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        val pad = Ui.dp(context, 20)
+        setPadding(pad, pad / 2, pad, 0)
+    }
+
+    private fun decimalInput(value: String) = EditText(this).apply {
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
+        setText(value)
+    }
+
+    /** A circle without a map: here (or typed coordinates), a radius, inside or outside. */
+    private fun editPlace(start: Condition.Place, done: (Condition) -> Unit) {
+        val view = dialogColumn()
+        val fresh = start.center == LatLon(0.0, 0.0)
+        view.add(Ui.small(this, getString(R.string.dlg_place_explain)))
+        view.add(Ui.small(this, getString(R.string.dlg_place_lat)), topDp = 8)
+        val lat = view.add(decimalInput(if (fresh) "" else String.format(Locale.ROOT, "%.5f", start.center.lat))) as EditText
+        view.add(Ui.small(this, getString(R.string.dlg_place_lon)))
+        val lon = view.add(decimalInput(if (fresh) "" else String.format(Locale.ROOT, "%.5f", start.center.lon))) as EditText
+        val found = view.add(Ui.small(this)) as TextView
+        found.note(null)
+        val here = view.add(Ui.button(this, getString(R.string.dlg_place_here), borderless = true) { button ->
+            button.isEnabled = false
+            found.note(getString(R.string.dlg_place_locating))
+            Signals.locateOnce(this) { location ->
+                button.isEnabled = true
+                if (location == null) {
+                    found.note(getString(if (Signals.locationEnabled(this)) R.string.dlg_place_none else R.string.dlg_place_off))
+                } else {
+                    lat.setText(String.format(Locale.ROOT, "%.5f", location.latitude))
+                    lon.setText(String.format(Locale.ROOT, "%.5f", location.longitude))
+                    found.note(getString(R.string.dlg_place_accuracy, location.accuracy.toInt()))
+                }
+            }
+        }, wrap = true)
+        if (fresh) here.post { here.performClick() }
+        view.add(Ui.small(this, getString(R.string.dlg_place_radius)), topDp = 8)
+        val radius = view.add(EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(String.format(Locale.ROOT, "%d", start.radiusM))
+        }) as EditText
+        val sides = RadioGroup(this)
+        val inside = RadioButton(this).apply { id = View.generateViewId(); setText(R.string.dlg_place_inside) }
+        val outside = RadioButton(this).apply { id = View.generateViewId(); setText(R.string.dlg_place_outside) }
+        sides.addView(inside)
+        sides.addView(outside)
+        sides.check(if (start.inside) inside.id else outside.id)
+        view.add(sides, topDp = 8)
+        val unknown = view.add(CheckBox(this).apply {
+            setText(R.string.dlg_unknown_location)
+            isChecked = start.unknownHolds
+        }) as CheckBox
+        val error = view.add(Ui.small(this).apply { setTextColor(Ui.errorColor(context)) }) as TextView
+        error.note(null)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.cond_place)
+            .setView(android.widget.ScrollView(this).apply { addView(view) })
+            .setPositiveButton(R.string.ok, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val la = lat.text.toString().replace(',', '.').toDoubleOrNull()
+                val lo = lon.text.toString().replace(',', '.').toDoubleOrNull()
+                val r = radius.text.toString().toIntOrNull()
+                when {
+                    la == null || lo == null || la !in -90.0..90.0 || lo !in -180.0..180.0 ->
+                        error.note(getString(R.string.dlg_place_bad_coordinates))
+                    r == null || r !in RulesJson.PLACE_RADIUS_MIN..RulesJson.PLACE_RADIUS_MAX ->
+                        error.note(getString(R.string.dlg_place_bad_radius, RulesJson.PLACE_RADIUS_MIN, RulesJson.PLACE_RADIUS_MAX))
+                    else -> {
+                        done(Condition.Place(LatLon(la, lo), r, inside = sides.checkedRadioButtonId == inside.id, unknownHolds = unknown.isChecked))
+                        dialog.dismiss()
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    /** Network names, one per line, exactly as they're spelled; "this network" fills in the current one. */
+    private fun editWifi(start: Condition.Wifi, done: (Condition) -> Unit) {
+        val view = dialogColumn()
+        view.add(Ui.small(this, getString(R.string.dlg_wifi_explain)))
+        val input = view.add(EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minLines = 3
+            gravity = Gravity.TOP
+            setText(start.ssids.sorted().joinToString("\n"))
+        }, topDp = 8) as EditText
+        val found = view.add(Ui.small(this)) as TextView
+        found.note(null)
+        val current = view.add(Ui.button(this, getString(R.string.dlg_wifi_current), borderless = true) { button ->
+            button.isEnabled = false
+            Signals.readWifiOnce(this) { names ->
+                button.isEnabled = true
+                when {
+                    names == null -> found.note(getString(R.string.dlg_wifi_unknown))
+                    names.isEmpty() -> found.note(getString(R.string.dlg_wifi_none))
+                    else -> {
+                        val have = input.text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+                        // Network names, one per line: data, not a sentence to translate.
+                        val lines = (have + names.filter { it !in have }).joinToString("\n")
+                        input.setText(lines)
+                        found.note(null)
+                    }
+                }
+            }
+        }, wrap = true)
+        if (start.ssids.isEmpty()) current.post { current.performClick() }
+        val unknown = view.add(CheckBox(this).apply {
+            setText(R.string.dlg_unknown_wifi)
+            isChecked = start.unknownHolds
+        }) as CheckBox
+        val error = view.add(Ui.small(this).apply { setTextColor(Ui.errorColor(context)) }) as TextView
+        error.note(null)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.cond_wifi)
+            .setView(android.widget.ScrollView(this).apply { addView(view) })
+            .setPositiveButton(R.string.ok, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                // Names are taken as written (case and inner spaces matter), only line ends trimmed.
+                val names = input.text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                if (names.isEmpty()) {
+                    error.note(getString(R.string.dlg_wifi_empty))
+                } else {
+                    done(Condition.Wifi(names, unknown.isChecked))
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun editTime(start: Condition.Time, done: (Condition) -> Unit) {
@@ -313,8 +627,12 @@ class ScheduleEditActivity : Activity() {
     private fun save() {
         val name = nameInput.text.toString().trim().ifEmpty { getString(R.string.edit_name_default) }
         val schedule = draft.copy(name = name)
-        if (schedule.mode == TargetMode.BLOCK_LISTED && schedule.apps.isEmpty()) {
-            message.note(getString(R.string.edit_no_apps))
+        if (!schedule.targetsSomething) {
+            message.note(getString(R.string.edit_no_targets))
+            return
+        }
+        if (!schedule.blockLaunch && !schedule.blockNotifications) {
+            message.note(getString(R.string.edit_nothing_blocked))
             return
         }
         apply { rules ->
@@ -339,7 +657,12 @@ class ScheduleEditActivity : Activity() {
             saveButton.isEnabled = true
             result.onSuccess {
                 when (it) {
-                    RulesStore.Result.Saved -> finish()
+                    RulesStore.Result.Saved -> {
+                        if (draft.blockNotifications && !Health.listenerEnabled(this)) {
+                            Toast.makeText(this, R.string.edit_saved_needs_listener, Toast.LENGTH_LONG).show()
+                        }
+                        finish()
+                    }
                     is RulesStore.Result.NeedsCode -> message.note(Texts.needsCode(this, it.loosenings))
                     RulesStore.Result.Unreadable -> message.note(getString(R.string.rules_unreadable))
                 }

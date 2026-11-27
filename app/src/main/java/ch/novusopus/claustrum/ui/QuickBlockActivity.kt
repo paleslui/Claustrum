@@ -98,9 +98,11 @@ class QuickBlockActivity : Activity() {
         }.also(ends::addView)
 
     private fun load() {
-        val q = RulesStore.get(this).quickBlock?.takeIf { it.isActive(System.currentTimeMillis()) }
+        val stored = RulesStore.get(this).quickBlock
+        val q = stored?.takeIf { it.isActive(System.currentTimeMillis()) }
         current = q
-        apps = q?.apps ?: apps
+        // An ended Quick Block keeps its apps for the next start.
+        apps = stored?.apps?.takeIf { apps.isEmpty() || q != null } ?: apps
         end = if (q != null) End.KEEP else End.H1
         ends.check(optionIds.getValue(end))
         render()
@@ -159,7 +161,10 @@ class QuickBlockActivity : Activity() {
         save { it.copy(quickBlock = block) }
     }
 
-    private fun stop() = save { it.copy(quickBlock = null) }
+    /** Ends it now, keeping its apps for the next start (and the widget). */
+    private fun stop() = save { rules ->
+        rules.copy(quickBlock = rules.quickBlock?.copy(untilMs = System.currentTimeMillis()))
+    }
 
     private fun save(change: (Rules) -> Rules) {
         applyButton.isEnabled = false

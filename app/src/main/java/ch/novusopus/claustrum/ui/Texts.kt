@@ -18,10 +18,22 @@ import java.util.Locale
 object Texts {
 
     fun schedule(context: Context, s: Schedule): String {
-        val apps = context.resources.getQuantityString(
-            if (s.mode == TargetMode.ALLOW_LISTED) R.plurals.apps_allowed else R.plurals.apps_blocked, s.apps.size, s.apps.size,
-        )
-        return (listOf(apps) + s.conditions.map { condition(context, it) }).joinToString(" · ")
+        val r = context.resources
+        val parts = buildList {
+            when {
+                s.mode == TargetMode.ALLOW_LISTED && s.apps.isEmpty() -> add(context.getString(R.string.apps_all))
+                s.mode == TargetMode.ALLOW_LISTED -> add(r.getQuantityString(R.plurals.apps_allowed, s.apps.size, s.apps.size))
+                s.apps.isNotEmpty() -> add(r.getQuantityString(R.plurals.apps_blocked, s.apps.size, s.apps.size))
+            }
+            if (s.sites.isNotEmpty()) add(r.getQuantityString(R.plurals.sites_count, s.sites.size, s.sites.size))
+            if (s.keywords.isNotEmpty()) add(r.getQuantityString(R.plurals.keywords_count, s.keywords.size, s.keywords.size))
+            if (s.blockUnsupportedBrowsers) add(context.getString(R.string.summary_unsupported))
+            when {
+                !s.blockLaunch -> add(context.getString(R.string.summary_notifications_only))
+                s.blockNotifications -> add(context.getString(R.string.summary_notifications_too))
+            }
+        }
+        return (parts + s.conditions.map { condition(context, it) }).joinToString(" · ")
     }
 
     fun condition(context: Context, c: Condition): String = when (c) {

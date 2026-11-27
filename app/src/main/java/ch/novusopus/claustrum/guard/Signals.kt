@@ -36,6 +36,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Everything here runs on the main thread, except [current], which any
  * thread may call.
  */
+// Holds the application context only, and only while attached.
+@SuppressLint("StaticFieldLeak")
 object Signals {
     private const val TAG = "Claustrum"
     /** An older fix counts as no fix: the phone may have moved. */
@@ -54,8 +56,6 @@ object Signals {
     private val main = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private var users = 0
-    // The application context only, held while attached.
-    @SuppressLint("StaticFieldLeak")
     private var app: Context? = null
     private var locationListener: LocationListener? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null

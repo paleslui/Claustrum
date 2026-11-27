@@ -117,6 +117,7 @@
         <activity android:name=".ui.QuickBlockActivity" android:exported="false" />
         <activity android:name=".ui.HealthActivity" android:exported="false" />
         <activity android:name=".ui.InspectorActivity" android:exported="false" />
+        <activity android:name=".ui.StrictActivity" android:exported="false" />
 
         <!-- The block screen: its own task, never in Recents. -->
         <activity
