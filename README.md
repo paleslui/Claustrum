@@ -99,6 +99,12 @@ view ID; for keywords also the page's title) and blocks:
   address bar.
 
 A blocked page gets Back (so the browser leaves it), then the block screen.
+If the address bar scrolls away with the page or a video runs full screen,
+the last address read stands while that browser stays in front. A browser
+window that shows no address bar at all (a page saved to the home screen,
+the browser's own menus) still has its title checked for keywords, and
+counts as an unsupported browser for "Andere Browser sperren". A browser in
+the other half of a split screen is checked too.
 Supported: Vanadium, Brave, Chromium, Chrome, Cromite, Bromite, Kiwi,
 Vivaldi, Edge, and Firefox with its forks (Fennec, Mull, IronFox, Iceraven,
 Focus, Tor Browser), listed in `DetectionRules.BROWSERS`. Any other app that
@@ -193,10 +199,10 @@ Like any rule, each can be switched on any time, and off only unlocked.
 | **Installieren sperren** | the system's install prompt for a new app and the stores' "Install" buttons (GrapheneOS Apps, Play, Aurora, F-Droid, Droid-ify, Neo Store, Accrescent, Obtainium) are bounced. Updates stay allowed |
 | **Deinstallieren sperren** | the uninstall prompt for any app is bounced |
 | **Übersicht sperren** | Recents is bounced. It's recognised by its own buttons; if a launcher ever made the home screen look like it, three bounces in 10 s pause this for 30 s rather than loop |
-| **Ganze Einstellungen sperren** | all of Settings except Wi-Fi, Bluetooth, VPN and Network & internet. Claustrum's own setup pages then need an unlock too |
+| **Ganze Einstellungen sperren** | all of Settings except Wi-Fi, Bluetooth, VPN and Network & internet (with joining a network and pairing a device). A Wi-Fi network's own details page (forget, proxy) is closed too. Claustrum's own setup pages then need an unlock |
 | **Wartezeit nach dem Code** (2, 5 or 10 min) | a correct code unlocks only after the wait (exact alarm, notification). A reboot ends the wait; it can be given up |
 | **Nur am Ladegerät entsperren** | the code unlocks only while plugged in (charging or paused at GrapheneOS's limit) |
-| **Nur ausserhalb der Zeitpläne entsperren** | the code unlocks only outside the schedules' time windows and a timed Quick Block. Schedules without a window, an indefinite Quick Block and a week without a free minute don't count, so the code always stays a way out |
+| **Nur ausserhalb der Zeitpläne entsperren** | the code unlocks only outside the schedules' time windows and a timed Quick Block. With a cooldown, only at the start of a free stretch long enough for the whole wait, and the unlock at its end isn't checked again. Schedules without a window, an indefinite Quick Block and a week without such a stretch don't count, so the code always stays a way out |
 
 Charger and schedules are checked before the code, so a refusal costs no
 attempt, and the screen says when unlocking will be possible.
@@ -467,7 +473,8 @@ It's friction, not a vault. Things Claustrum can't stop in Guard mode:
 - **Apps without a launcher icon** aren't covered by allowlist mode.
 - **Websites inside apps** (in-app browsers, WebViews, custom tabs of an
   unsupported browser) aren't covered; only the supported browsers' address
-  bar is read. Block the app instead. A browser's address bar that the rules
+  bar is read. A browser in **picture-in-picture** isn't checked either (as
+  with apps, nothing can cover it). Block the app instead. A browser's address bar that the rules
   don't recognise (after an update) means its pages aren't checked: calibrate
   with the Inspector, or use "Andere Browser sperren" plus one supported browser.
 - **Location and Wi-Fi** depend on Android knowing them. Switching the

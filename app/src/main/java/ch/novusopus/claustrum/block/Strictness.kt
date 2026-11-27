@@ -40,7 +40,12 @@ enum class Extra { INSTALL, UNINSTALL, RECENTS, SETTINGS, COOLDOWN, CHARGER, OUT
  */
 object Strictness {
 
-    fun loosenings(old: Rules, new: Rules, nowMs: Long): List<Loosening> {
+    /**
+     * @param launchable the apps with a launcher icon right now, which an
+     *   allowlist covers; null (unknown): switching a blocklist to an
+     *   allowlist counts as loosening.
+     */
+    fun loosenings(old: Rules, new: Rules, nowMs: Long, launchable: Set<String>? = null): List<Loosening> {
         val found = mutableListOf<Loosening>()
         for (before in old.schedules) {
             if (!before.enabled) continue
@@ -49,7 +54,7 @@ object Strictness {
                 after == null -> found += Loosening.ScheduleRemoved(before.name)
                 !after.enabled -> found += Loosening.ScheduleDisabled(before.name)
                 else -> {
-                    if (!appliesToAtLeast(before, after)) found += Loosening.FewerApps(before.name)
+                    if (!appliesToAtLeast(before, after, launchable)) found += Loosening.FewerApps(before.name)
                     if (!coversSites(before, after)) found += Loosening.FewerSites(before.name)
                     if (!atLeastAsStrict(before.conditions, after.conditions)) found += Loosening.WeakerConditions(before.name)
                     if (before.blockLaunch && !after.blockLaunch) found += Loosening.LaunchUnblocked(before.name)
@@ -64,14 +69,16 @@ object Strictness {
     }
 
     /** Every app [before] applies to, [after] applies to as well (whatever apps get installed later). */
-    fun appliesToAtLeast(before: Schedule, after: Schedule): Boolean {
+    fun appliesToAtLeast(before: Schedule, after: Schedule, launchable: Set<String>? = null): Boolean {
         // Which apps are unsupported browsers changes with each install: only the flag itself can keep them covered.
         if (before.blockUnsupportedBrowsers && !after.blockUnsupportedBrowsers) return false
         return when (before.mode) {
             TargetMode.BLOCK_LISTED -> when (after.mode) {
                 TargetMode.BLOCK_LISTED -> after.apps.containsAll(before.apps)
-                // "Everything but X" covers the old list as long as none of it is in X.
-                TargetMode.ALLOW_LISTED -> before.apps.none { it in after.apps }
+                // "Everything but X" covers the old list as long as none of it is in X, and all of it
+                // has a launcher icon: an allowlist only covers those.
+                TargetMode.ALLOW_LISTED ->
+                    before.apps.none { it in after.apps } && launchable != null && launchable.containsAll(before.apps)
             }
             TargetMode.ALLOW_LISTED -> when (after.mode) {
                 TargetMode.ALLOW_LISTED -> before.apps.containsAll(after.apps)
@@ -123,12 +130,12 @@ object Strictness {
     private fun placeImplies(a: Condition.Place, b: Condition.Place): Boolean {
         if (a.inside != b.inside) return false
         if (a.unknownHolds && !b.unknownHolds) return false
+        // No tolerance: any slack would let a circle shrink (or move) a little with every save.
+        // The editor keeps the stored point as it is unless it's typed anew.
+        if (a.center == b.center) return if (a.inside) a.radiusM <= b.radiusM else b.radiusM <= a.radiusM
         val d = Geo.distanceM(a.center, b.center)
-        return if (a.inside) d + a.radiusM <= b.radiusM + TOLERANCE_M else d + b.radiusM <= a.radiusM + TOLERANCE_M
+        return if (a.inside) d + a.radiusM <= b.radiusM else d + b.radiusM <= a.radiusM
     }
-
-    /** Rounding of stored coordinates only. */
-    private const val TOLERANCE_M = 1.0
 
     private fun quickBlockWeakened(before: QuickBlock?, after: QuickBlock?, nowMs: Long): Boolean {
         if (before == null || !before.isActive(nowMs)) return false

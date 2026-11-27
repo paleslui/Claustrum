@@ -35,13 +35,15 @@ object Sites {
      */
     fun hostOf(text: String): String? {
         var t = text.trim().lowercase(Locale.ROOT)
-        if (t.isEmpty() || t.any { it.isWhitespace() }) return null
+        if (t.isEmpty()) return null
         val scheme = t.indexOf("://")
         if (scheme >= 0) {
             if (t.substring(0, scheme) !in setOf("http", "https")) return null
             t = t.substring(scheme + 3)
         }
         t = t.substringBefore('/').substringBefore('?').substringBefore('#')
+        // Only the host part matters: a space in the path doesn't hide the site, a space here means a search.
+        if (t.any { it.isWhitespace() }) return null
         t = t.substringAfterLast('@').substringBefore(':').trimEnd('.')
         t = t.removePrefix("www.")
         if (!t.contains('.')) return null

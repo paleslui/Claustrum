@@ -53,7 +53,12 @@ class StrictnessTest {
 
     @Test
     fun switchingBetweenBlocklistAndAllowlist() {
-        ok(change(social, social.copy(mode = TargetMode.ALLOW_LISTED, apps = setOf("maps"))))
+        val launchable = setOf("insta", "tiktok", "maps", "news")
+        fun switch(old: Schedule, new: Schedule, apps: Set<String>? = launchable) = Strictness.loosenings(Rules(listOf(old)), Rules(listOf(new)), now, apps)
+        ok(switch(social, social.copy(mode = TargetMode.ALLOW_LISTED, apps = setOf("maps"))))
+        assertEquals("unknown launchable apps", 1, switch(social, social.copy(mode = TargetMode.ALLOW_LISTED, apps = setOf("maps")), null).size)
+        assertEquals("a blocked app without a launcher icon isn't covered by an allowlist", 1,
+            switch(social, social.copy(mode = TargetMode.ALLOW_LISTED, apps = setOf("maps")), setOf("insta", "maps")).size)
         assertEquals(1, change(social, social.copy(mode = TargetMode.ALLOW_LISTED, apps = setOf("insta"))).size)
         val allow = social.copy(mode = TargetMode.ALLOW_LISTED, apps = setOf("maps"))
         assertEquals(listOf(Loosening.FewerApps("Social")), change(allow, allow.copy(mode = TargetMode.BLOCK_LISTED, apps = setOf("insta"))))
@@ -187,6 +192,17 @@ class StrictnessTest {
         assertEquals(listOf(Loosening.NotificationsUnblocked("Social")), change(quiet, social))
         assertEquals(listOf(Loosening.LaunchUnblocked("Social")), change(quiet, quiet.copy(blockLaunch = false)))
         ok(change(social.copy(blockLaunch = false, blockNotifications = true), quiet))
+    }
+
+    @Test
+    fun placesHaveNoToleranceToCreepBy() {
+        val place = Condition.Place(zurich, 200)
+        assertTrue(Strictness.implies(place, place))
+        assertFalse("1 m less", Strictness.implies(place, Condition.Place(zurich, 199)))
+        assertFalse("moved by a metre", Strictness.implies(place, Condition.Place(LatLon(47.377909, 8.5403), 200)))
+        val away = Condition.Place(zurich, 200, inside = false)
+        assertTrue(Strictness.implies(away, away))
+        assertFalse(Strictness.implies(away, Condition.Place(zurich, 201, inside = false)))
     }
 
     private val zurich = LatLon(47.3779, 8.5403)

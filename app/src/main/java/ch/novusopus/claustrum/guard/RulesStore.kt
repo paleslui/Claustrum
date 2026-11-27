@@ -56,7 +56,7 @@ object RulesStore {
             // Fail closed: whatever the file held may have been stricter than "nothing".
             if (unreadable && Locker.isLocked(context)) return Result.Unreadable
             if (before.strict && Locker.isLocked(context)) {
-                val loosenings = Strictness.loosenings(before, after, System.currentTimeMillis())
+                val loosenings = Strictness.loosenings(before, after, System.currentTimeMillis(), Apps.launchable(context))
                 if (loosenings.isNotEmpty()) return Result.NeedsCode(loosenings)
             }
             write(context, after)
@@ -87,7 +87,12 @@ object RulesStore {
 
     private fun notifyListeners(context: Context) = main.post {
         listeners.forEach { it() }
-        Widgets.update(context)
+        // On the main thread of the process that also runs the guard: a widget must never take it down.
+        try {
+            Widgets.update(context)
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "widgets", e)
+        }
     }
 
     private fun file(context: Context) = AtomicFile(File(context.filesDir, FILE))

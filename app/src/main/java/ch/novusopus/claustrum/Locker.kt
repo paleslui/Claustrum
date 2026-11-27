@@ -328,17 +328,27 @@ object Locker {
         return attempt
     }
 
-    /** Charger and schedules, if Strict Mode's extras ask for them; null: nothing in the way. */
-    private fun friction(context: Context): Attempt? {
+    /**
+     * Charger and schedules, if Strict Mode's extras ask for them; null:
+     * nothing in the way. [schedules] false at the end of a cooldown: the
+     * code was let through only at the start of a free stretch long enough
+     * for the whole wait, so checking again could only turn a short gap
+     * between schedules into a refusal every time.
+     */
+    private fun friction(context: Context, schedules: Boolean = true): Attempt? {
         val rules = RulesStore.get(context)
         val extras = rules.activeExtras
         if (extras.needsCharger && !onCharger(context)) return Attempt.NeedsCharger
-        if (extras.outsideSchedulesOnly) {
-            val outside = Friction.outsideSchedules(rules, ZonedDateTime.now())
+        if (schedules && extras.outsideSchedulesOnly) {
+            val outside = outsideSchedules(rules, ZonedDateTime.now())
             if (outside is Friction.Outside.At) return Attempt.InSchedule(outside.at)
         }
         return null
     }
+
+    /** When the code may unlock: at the start of a free stretch that holds the cooldown too. */
+    private fun outsideSchedules(rules: Rules, now: ZonedDateTime) =
+        Friction.outsideSchedules(rules, now, minFreeMinutes = rules.activeExtras.cooldownMinutes + 1)
 
     /** Plugged in, charging or not (GrapheneOS pauses charging at its limit). */
     fun onCharger(context: Context): Boolean {
@@ -371,7 +381,7 @@ object Locker {
             return
         }
         store.pendingUnlock = null
-        when (val refusal = friction(context)) {
+        when (val refusal = friction(context, schedules = false)) {
             null -> {
                 unlock(context)
                 Notifier.unlocked(context)
@@ -525,7 +535,7 @@ object Locker {
             blocking = Signals.current().let { env -> rules.schedules.filter { Engine.isBlocking(it, now, usage, targets, env) } },
             quickBlock = rules.quickBlock?.takeIf { it.isActive(System.currentTimeMillis()) },
             pendingUnlockMs = pendingLeft(context, store),
-            unlockOutside = if (rules.activeExtras.outsideSchedulesOnly) Friction.outsideSchedules(rules, now) else null,
+            unlockOutside = if (rules.activeExtras.outsideSchedulesOnly) outsideSchedules(rules, now) else null,
             onCharger = onCharger(context),
         )
     }

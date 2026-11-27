@@ -78,4 +78,16 @@ class FrictionTest {
             outside(s(Condition.Time(DayOfWeek.entries.toSet(), listOf(TimeWindow(0, 23 * 60 + 59))), id = "a"),
                 s(Condition.Time(DayOfWeek.entries.toSet() - DayOfWeek.SUNDAY, listOf(TimeWindow(23 * 60 + 59, 24 * 60))), id = "b")))
     }
+
+    @Test
+    fun withACooldownOnlyAFreeStretchThatHoldsTheWholeWait() {
+        // 22:00–08:00 and 08:05–21:58: gaps of 5 and 2 minutes.
+        val night = s(time(DayOfWeek.entries.toSet(), 22, 8), id = "n")
+        val day = s(Condition.Time(DayOfWeek.entries.toSet(), listOf(TimeWindow(8 * 60 + 5, 21 * 60 + 58))), id = "d")
+        assertEquals("without a cooldown the 2-minute gap is enough", Friction.Outside.At(z(23, 21, 58)), outside(night, day))
+        assertEquals(Friction.Outside.At(z(24, 8, 0)), Friction.outsideSchedules(Rules(listOf(night, day)), now, minFreeMinutes = 3))
+        assertEquals("no gap holds an 11-minute wait: suspended, never a lock-out",
+            Friction.Outside.Suspended, Friction.outsideSchedules(Rules(listOf(night, day)), now, minFreeMinutes = 11))
+        assertEquals(Friction.Outside.Now, Friction.outsideSchedules(Rules(), now, minFreeMinutes = 11))
+    }
 }

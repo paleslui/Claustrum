@@ -403,11 +403,13 @@ class ScheduleEditActivity : Activity() {
     private fun editPlace(start: Condition.Place, done: (Condition) -> Unit) {
         val view = dialogColumn()
         val fresh = start.center == LatLon(0.0, 0.0)
+        val shownLat = if (fresh) "" else String.format(Locale.ROOT, "%.5f", start.center.lat)
+        val shownLon = if (fresh) "" else String.format(Locale.ROOT, "%.5f", start.center.lon)
         view.add(Ui.small(this, getString(R.string.dlg_place_explain)))
         view.add(Ui.small(this, getString(R.string.dlg_place_lat)), topDp = 8)
-        val lat = view.add(decimalInput(if (fresh) "" else String.format(Locale.ROOT, "%.5f", start.center.lat))) as EditText
+        val lat = view.add(decimalInput(shownLat)) as EditText
         view.add(Ui.small(this, getString(R.string.dlg_place_lon)))
-        val lon = view.add(decimalInput(if (fresh) "" else String.format(Locale.ROOT, "%.5f", start.center.lon))) as EditText
+        val lon = view.add(decimalInput(shownLon)) as EditText
         val found = view.add(Ui.small(this)) as TextView
         found.note(null)
         val here = view.add(Ui.button(this, getString(R.string.dlg_place_here), borderless = true) { button ->
@@ -461,7 +463,10 @@ class ScheduleEditActivity : Activity() {
                     r == null || r !in RulesJson.PLACE_RADIUS_MIN..RulesJson.PLACE_RADIUS_MAX ->
                         error.note(getString(R.string.dlg_place_bad_radius, RulesJson.PLACE_RADIUS_MIN, RulesJson.PLACE_RADIUS_MAX))
                     else -> {
-                        done(Condition.Place(LatLon(la, lo), r, inside = sides.checkedRadioButtonId == inside.id, unknownHolds = unknown.isChecked))
+                        // Untouched fields keep the stored point exactly: Strict Mode compares without tolerance.
+                        val same = !fresh && lat.text.toString() == shownLat && lon.text.toString() == shownLon
+                        val center = if (same) start.center else LatLon(la, lo)
+                        done(Condition.Place(center, r, inside = sides.checkedRadioButtonId == inside.id, unknownHolds = unknown.isChecked))
                         dialog.dismiss()
                     }
                 }

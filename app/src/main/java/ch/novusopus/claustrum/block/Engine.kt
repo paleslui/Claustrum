@@ -66,6 +66,9 @@ class Targets(
         else -> key !in schedule.apps && key in launchable
     }
 
+    /** The same, with [pkg] counted as an unsupported browser too (a supported one whose address can't be read right now). */
+    fun withUnsupported(pkg: String) = Targets(launchable, neverBlock, unsupportedBrowsers + pkg)
+
     fun applies(schedule: Schedule, subject: Subject): Boolean = when (subject) {
         is Subject.App -> includes(schedule, subject.pkg)
         is Subject.Page -> Sites.pageMatches(schedule, subject.host, subject.texts)

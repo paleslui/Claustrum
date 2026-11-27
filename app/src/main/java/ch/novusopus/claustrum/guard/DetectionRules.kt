@@ -131,7 +131,13 @@ object DetectionRules {
                 "com.android.settings.Settings\$WifiSettingsActivity",
                 "com.android.settings.Settings\$NetworkProviderSettingsActivity",
                 "com.android.settings.wifi.WifiPickerActivity",
+                // Joining a network: the password dialog (also from quick settings), QR codes.
+                "com.android.settings.wifi.WifiDialogActivity",
+                "com.android.settings.wifi.dpp.WifiDppConfiguratorActivity",
+                "com.android.settings.wifi.dpp.WifiDppEnrolleeActivity",
             ),
+            // The password dialog's fields, wherever it opens.
+            ids = setOf("$SETTINGS:id/password", "$SETTINGS:id/wifi_advanced_togglebox"),
             // "Wi‑Fi" with a non-breaking hyphen is how AOSP spells it.
             titles = setOf("Wi-Fi", "Wi‑Fi", "WLAN", "Internet"),
         ),
@@ -140,12 +146,20 @@ object DetectionRules {
             classes = setOf(
                 "com.android.settings.Settings\$BluetoothSettingsActivity",
                 "com.android.settings.Settings\$ConnectedDeviceDashboardActivity",
+                // Pairing a device.
+                "com.android.settings.bluetooth.BluetoothPairingDialog",
+                "com.android.settings.bluetooth.BluetoothPermissionActivity",
             ),
+            ids = setOf("$SETTINGS:id/pairing_code_message", "$SETTINGS:id/pin_values_hint"),
             titles = setOf("Bluetooth", "Connected devices", "Verbundene Geräte", "Pair new device", "Neues Gerät koppeln"),
         ),
         ScreenRule(
             Screen.VPN, setOf(SETTINGS),
-            classes = setOf("com.android.settings.Settings\$VpnSettingsActivity"),
+            classes = setOf(
+                "com.android.settings.Settings\$VpnSettingsActivity",
+                "com.android.settings.vpn2.ConfigDialog",
+                "com.android.settings.vpn2.AppDialog",
+            ),
             titles = setOf("VPN"),
         ),
         // The way to Wi-Fi and VPN when all of Settings is closed. Private DNS opens as a dialog,

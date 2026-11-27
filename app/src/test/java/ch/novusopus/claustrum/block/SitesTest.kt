@@ -17,6 +17,7 @@ class SitesTest {
         assertEquals("example.com", Sites.hostOf("https://user@example.com./"))
         assertEquals("192.168.1.1", Sites.hostOf("192.168.1.1/admin"))
         assertEquals("zürich.ch", Sites.hostOf("zürich.ch"))
+        assertEquals("a space after the host doesn't hide it", "instagram.com", Sites.hostOf("instagram.com/#a b"))
     }
 
     @Test

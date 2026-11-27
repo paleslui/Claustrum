@@ -70,7 +70,7 @@ class WidgetActionActivity : Activity() {
     private fun toast(text: String) = Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
 
     private fun done() {
-        Widgets.update(this, force = true)
+        Widgets.safeUpdate(this)
         finish()
     }
 }

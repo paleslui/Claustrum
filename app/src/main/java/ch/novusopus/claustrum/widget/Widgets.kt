@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.widget.RemoteViews
 import ch.novusopus.claustrum.R
 import ch.novusopus.claustrum.block.Condition
@@ -54,6 +55,15 @@ object Widgets {
                 lastLimits = text
                 manager.updateAppWidget(limitIds, limitsViews(app, text))
             }
+        }
+    }
+
+    /** [update], forced, for callers outside the guard: the process also runs the guard and must not crash. */
+    fun safeUpdate(context: Context) {
+        try {
+            update(context, force = true)
+        } catch (e: RuntimeException) {
+            Log.e("Claustrum", "widgets", e)
         }
     }
 
@@ -149,10 +159,10 @@ object Widgets {
 
 /** Quick Block on the home screen. */
 class QuickWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widgets.update(context, force = true)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widgets.safeUpdate(context)
 }
 
 /** Today's limits on the home screen. */
 class LimitsWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widgets.update(context, force = true)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widgets.safeUpdate(context)
 }
