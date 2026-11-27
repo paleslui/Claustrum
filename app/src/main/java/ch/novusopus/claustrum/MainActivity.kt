@@ -37,6 +37,7 @@ import ch.novusopus.claustrum.ui.HealthRows
 import ch.novusopus.claustrum.ui.InspectorActivity
 import ch.novusopus.claustrum.ui.QuickBlockActivity
 import ch.novusopus.claustrum.ui.SchedulesActivity
+import ch.novusopus.claustrum.ui.StatsActivity
 import ch.novusopus.claustrum.ui.StrictActivity
 import ch.novusopus.claustrum.ui.Texts
 import java.text.DateFormat
@@ -178,6 +179,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.navQuick).setOnClickListener { startActivity(Intent(this, QuickBlockActivity::class.java)) }
         findViewById<Button>(R.id.navHealth).setOnClickListener { startActivity(Intent(this, HealthActivity::class.java)) }
         findViewById<Button>(R.id.navStrict).setOnClickListener { startActivity(Intent(this, StrictActivity::class.java)) }
+        findViewById<Button>(R.id.navStats).setOnClickListener { startActivity(Intent(this, StatsActivity::class.java)) }
         navInspector.setOnClickListener { startActivity(Intent(this, InspectorActivity::class.java)) }
         navInspector.visibility = if (Inspector.available(this)) View.VISIBLE else View.GONE
         unlockButton.setOnClickListener { onUnlock() }

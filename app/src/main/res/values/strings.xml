@@ -388,6 +388,37 @@
     <string name="quick_stop">Schnellsperre beenden</string>
     <string name="quick_saved">Übernommen.</string>
 
+    <!-- Statistics -->
+    <string name="nav_stats">Statistik</string>
+    <string name="stats_intro">Nur auf diesem Gerät. Websites erscheinen nur, wenn ein Zeitplan sie nennt; sonst wird keine Adresse gespeichert.</string>
+    <string name="stats_day">Tag</string>
+    <string name="stats_week">Woche</string>
+    <string name="stats_today">Heute</string>
+    <string name="stats_yesterday">Gestern</string>
+    <string name="stats_week_of">Woche %1$s–%2$s</string>
+    <string name="stats_screen_time">Bildschirmzeit %1$s</string>
+    <string name="stats_max">Höchster Balken: %1$s</string>
+    <string name="stats_nothing">Noch nichts gezählt.</string>
+    <string name="stats_under_minute">unter 1 min</string>
+    <string name="stats_site">Website %1$s</string>
+    <string name="stats_keyword">Stichwort „%1$s“</string>
+    <plurals name="stats_opens">
+        <item quantity="one">%d× geöffnet</item>
+        <item quantity="other">%d× geöffnet</item>
+    </plurals>
+    <plurals name="stats_blocked">
+        <item quantity="one">%d× gesperrt</item>
+        <item quantity="other">%d× gesperrt</item>
+    </plurals>
+    <plurals name="stats_notifications">
+        <item quantity="one">%d Benachrichtigung ausgeblendet</item>
+        <item quantity="other">%d Benachrichtigungen ausgeblendet</item>
+    </plurals>
+    <string name="stats_delete">Statistik löschen</string>
+    <string name="stats_delete_confirm">Alle Zeiten und Zahlen löschen? Solange Claustrum gesperrt ist, bleiben die von heute: Die Limits zählen sie.</string>
+    <string name="stats_deleted">Gelöscht.</string>
+    <string name="stats_deleted_kept_today">Gelöscht, ausser heute (die Limits zählen es, solange gesperrt ist).</string>
+
     <!-- Inspector -->
     <string name="inspector_switch">Fenster protokollieren</string>
     <string name="inspector_explain">Nur im Debug-Build. Protokolliert Paket, Klasse, Titel, Adressleiste, View-IDs und Texte jedes Fensters (auch logcat, Tag ClaustrumInspector), um die Erkennungsregeln abzugleichen. Nichts wird gespeichert.</string>
