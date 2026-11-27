@@ -44,6 +44,7 @@ import ch.novusopus.claustrum.guard.SecureSettings
 import ch.novusopus.claustrum.guard.Signals
 import ch.novusopus.claustrum.guard.Usage
 import ch.novusopus.claustrum.guard.WindowSnapshot
+import ch.novusopus.claustrum.widget.Widgets
 import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -135,6 +136,8 @@ class ClaustrumGuard : AccessibilityService() {
                 noteSeen(force = false)
             }
             evaluate()
+            // Today's limits on the home screen follow the counting.
+            safely("widgets") { Widgets.update(this@ClaustrumGuard) }
             main.postDelayed(this, TICK_MS)
         }
     }

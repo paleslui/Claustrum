@@ -3,4 +3,10 @@
     <color name="icon_background">#1F3A5F</color>
     <!-- "green" in the health list -->
     <color name="ok">#2E7D32</color>
+    <!-- Widgets, on the launcher's wallpaper -->
+    <color name="widget_bg">#F2FFFFFF</color>
+    <color name="widget_text">#DE000000</color>
+    <color name="widget_text_secondary">#8A000000</color>
+    <color name="widget_button">#1F3A5F</color>
+    <color name="widget_button_text">#FFFFFFFF</color>
 </resources>

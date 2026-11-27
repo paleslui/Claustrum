@@ -120,6 +120,39 @@
         <activity android:name=".ui.StrictActivity" android:exported="false" />
         <activity android:name=".ui.StatsActivity" android:exported="false" />
 
+        <!-- The Quick Block widget's button: no screen of its own, never in Recents. -->
+        <activity
+            android:name=".widget.WidgetActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Home-screen widgets: Quick Block, and today's limits. -->
+        <receiver
+            android:name=".widget.QuickWidget"
+            android:exported="false"
+            android:label="@string/widget_quick_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick" />
+        </receiver>
+        <receiver
+            android:name=".widget.LimitsWidget"
+            android:exported="false"
+            android:label="@string/widget_limits_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_limits" />
+        </receiver>
+
         <!-- The block screen: its own task, never in Recents. -->
         <activity
             android:name=".BlockActivity"

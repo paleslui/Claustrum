@@ -10,6 +10,7 @@ import ch.novusopus.claustrum.block.Loosening
 import ch.novusopus.claustrum.block.Rules
 import ch.novusopus.claustrum.block.RulesJson
 import ch.novusopus.claustrum.block.Strictness
+import ch.novusopus.claustrum.widget.Widgets
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -61,14 +62,14 @@ object RulesStore {
             write(context, after)
             Result.Saved
         }
-        notifyListeners()
+        notifyListeners(context)
         return result
     }
 
     /** Without the gate: setup (before anything is locked) and Remove. */
     fun replace(context: Context, rules: Rules) {
         synchronized(lock) { write(context, rules) }
-        notifyListeners()
+        notifyListeners(context)
     }
 
     fun clear(context: Context) {
@@ -77,14 +78,17 @@ object RulesStore {
             cached = Rules()
             unreadable = false
         }
-        notifyListeners()
+        notifyListeners(context)
     }
 
     fun addListener(listener: () -> Unit) = listeners.add(listener)
 
     fun removeListener(listener: () -> Unit) = listeners.remove(listener)
 
-    private fun notifyListeners() = main.post { listeners.forEach { it() } }
+    private fun notifyListeners(context: Context) = main.post {
+        listeners.forEach { it() }
+        Widgets.update(context)
+    }
 
     private fun file(context: Context) = AtomicFile(File(context.filesDir, FILE))
 

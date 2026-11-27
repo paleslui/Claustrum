@@ -419,6 +419,25 @@
     <string name="stats_deleted">Gelöscht.</string>
     <string name="stats_deleted_kept_today">Gelöscht, ausser heute (die Limits zählen es, solange gesperrt ist).</string>
 
+    <!-- Widgets -->
+    <string name="widget_quick_title">Schnellsperre</string>
+    <string name="widget_quick_description">Schnellsperre starten (1 Stunde, zuletzt gewählte Apps) und beenden</string>
+    <string name="widget_quick_off">Aus</string>
+    <string name="widget_quick_until">bis %1$s</string>
+    <string name="widget_quick_forever">unbefristet</string>
+    <string name="widget_quick_start">1 h starten</string>
+    <string name="widget_quick_stop">Beenden</string>
+    <string name="widget_quick_setup">Apps wählen</string>
+    <string name="widget_quick_started">Schnellsperre bis %1$s.</string>
+    <string name="widget_quick_stopped">Schnellsperre beendet.</string>
+    <string name="widget_quick_needs_code">Beenden geht nur entsperrt.</string>
+    <string name="widget_limits_title">Limits heute</string>
+    <string name="widget_limits_description">Was von den Limits deiner Zeitpläne heute noch übrig ist</string>
+    <string name="widget_limits_none">Keine Limits in den Zeitplänen.</string>
+    <string name="widget_limit_time_left">noch %1$s %2$s</string>
+    <string name="widget_limit_used_up">aufgebraucht %1$s</string>
+    <string name="widget_limit_opens">Öffnungen: %1$d/%2$d %3$s</string>
+
     <!-- Inspector -->
     <string name="inspector_switch">Fenster protokollieren</string>
     <string name="inspector_explain">Nur im Debug-Build. Protokolliert Paket, Klasse, Titel, Adressleiste, View-IDs und Texte jedes Fensters (auch logcat, Tag ClaustrumInspector), um die Erkennungsregeln abzugleichen. Nichts wird gespeichert.</string>
