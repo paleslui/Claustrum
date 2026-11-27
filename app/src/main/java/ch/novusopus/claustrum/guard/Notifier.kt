@@ -9,11 +9,13 @@ import android.content.Intent
 import ch.novusopus.claustrum.MainActivity
 import ch.novusopus.claustrum.R
 
-/** Claustrum's two kinds of notification. Nothing is stored or sent anywhere. */
+/** Claustrum's notifications: limits, the guard, the unlock after a cooldown. Nothing is stored or sent anywhere. */
 object Notifier {
     private const val LIMITS = "limits"
     private const val GUARD = "guard"
+    private const val UNLOCK = "unlock"
     private const val GUARD_OFF_ID = 1
+    private const val UNLOCK_ID = 2
     private const val LIMIT_ID_BASE = 1000
 
     fun channels(context: Context) {
@@ -24,6 +26,21 @@ object Notifier {
         nm.createNotificationChannel(
             NotificationChannel(GUARD, context.getString(R.string.channel_guard), NotificationManager.IMPORTANCE_HIGH)
         )
+        nm.createNotificationChannel(
+            NotificationChannel(UNLOCK, context.getString(R.string.channel_unlock), NotificationManager.IMPORTANCE_HIGH)
+        )
+    }
+
+    /** The cooldown after a correct code is over: unlocked. */
+    fun unlocked(context: Context) {
+        channels(context)
+        post(context, UNLOCK_ID, UNLOCK, context.getString(R.string.unlocked_title), context.getString(R.string.unlocked_text))
+    }
+
+    /** The cooldown is over, but the charger or a schedule doesn't allow the unlock any more. */
+    fun unlockRefused(context: Context, why: String) {
+        channels(context)
+        post(context, UNLOCK_ID, UNLOCK, context.getString(R.string.unlock_refused_title), why)
     }
 
     /** One minute before a usage limit runs out. */

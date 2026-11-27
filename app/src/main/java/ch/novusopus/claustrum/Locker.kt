@@ -8,14 +8,19 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import ch.novusopus.claustrum.block.Engine
+import ch.novusopus.claustrum.block.Friction
 import ch.novusopus.claustrum.block.QuickBlock
 import ch.novusopus.claustrum.block.Rules
 import ch.novusopus.claustrum.block.Schedule
+import ch.novusopus.claustrum.block.StrictExtras
+import ch.novusopus.claustrum.guard.BlockText
 import ch.novusopus.claustrum.guard.Apps
 import ch.novusopus.claustrum.guard.Health
 import ch.novusopus.claustrum.guard.Notifier
@@ -62,6 +67,11 @@ data class Status(
     val blocking: List<Schedule>,
     /** The Quick Block, if one runs right now. */
     val quickBlock: QuickBlock?,
+    /** A correct code waiting out Strict Mode's cooldown: ms until it unlocks; 0: none. */
+    val pendingUnlockMs: Long,
+    /** "Unlock only outside schedules" is on: when the code may unlock. Null: the extra is off. */
+    val unlockOutside: Friction.Outside?,
+    val onCharger: Boolean,
 )
 
 sealed interface Attempt {
@@ -70,6 +80,14 @@ sealed interface Attempt {
     data class TooSoon(val waitMs: Long) : Attempt
     data class Malformed(val valid: Int, val typed: Int) : Attempt
     data object NotUnlocked : Attempt
+
+    // Strict Mode's unlock friction, on top of the code.
+    /** The code was right; it unlocks after the cooldown, in [waitMs]. */
+    data class Pending(val waitMs: Long) : Attempt
+    /** Refused before the code was even checked: not on a charger. */
+    data object NeedsCharger : Attempt
+    /** Refused before the code was even checked: a schedule is in force until [freeAt]. */
+    data class InSchedule(val freeAt: ZonedDateTime) : Attempt
 }
 
 /**
@@ -101,6 +119,10 @@ object Locker {
     const val ACTION_RELOCK = "ch.novusopus.claustrum.RELOCK"
     const val ACTION_RETRY_DNS = "ch.novusopus.claustrum.RETRY_DNS"
     const val ACTION_CHECK = "ch.novusopus.claustrum.CHECK"
+    const val ACTION_UNLOCK_DUE = "ch.novusopus.claustrum.UNLOCK_DUE"
+
+    /** The longest cooldown; bounds the pending unlock's deadline. */
+    private val MAX_COOLDOWN_MS = StrictExtras.COOLDOWNS.max() * 60_000L
 
     internal val worker = Executors.newSingleThreadExecutor()
     // Status reads only, so the screen never waits behind a slow lock.
@@ -177,6 +199,7 @@ object Locker {
             scheduleRelock(context, left)
         } else {
             lock(context)
+            settlePending(context, store)
         }
     }
 
@@ -284,10 +307,87 @@ object Locker {
         return Attempt.Wrong(waitMs)
     }
 
+    /**
+     * The code, plus Strict Mode's friction: charger and schedules are
+     * checked first (a refusal costs no attempt), then the code; with a
+     * cooldown a correct code unlocks only once it's over ([settlePending]).
+     */
     fun unlockWithCode(context: Context, input: String): Attempt {
+        val store = Store(context)
+        pendingLeft(context, store).takeIf { it > 0 }?.let { return Attempt.Pending(it) }
+        friction(context)?.let { return it }
         val attempt = checkCode(context, input)
-        if (attempt == Attempt.Correct) unlock(context)
+        if (attempt != Attempt.Correct) return attempt
+        val cooldownMs = RulesStore.get(context).activeExtras.cooldownMinutes * 60_000L
+        if (cooldownMs > 0 && isLocked(context, store)) {
+            store.pendingUnlock = Deadline.after(Now.read(context), cooldownMs)
+            scheduleExact(context, ACTION_UNLOCK_DUE, cooldownMs)
+            return Attempt.Pending(cooldownMs)
+        }
+        unlock(context)
         return attempt
+    }
+
+    /** Charger and schedules, if Strict Mode's extras ask for them; null: nothing in the way. */
+    private fun friction(context: Context): Attempt? {
+        val rules = RulesStore.get(context)
+        val extras = rules.activeExtras
+        if (extras.needsCharger && !onCharger(context)) return Attempt.NeedsCharger
+        if (extras.outsideSchedulesOnly) {
+            val outside = Friction.outsideSchedules(rules, ZonedDateTime.now())
+            if (outside is Friction.Outside.At) return Attempt.InSchedule(outside.at)
+        }
+        return null
+    }
+
+    /** Plugged in, charging or not (GrapheneOS pauses charging at its limit). */
+    fun onCharger(context: Context): Boolean {
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        return (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+    }
+
+    private fun pendingLeft(context: Context, store: Store): Long {
+        val pending = store.pendingUnlock ?: return 0
+        val now = Now.read(context)
+        // A reboot ends the wait: only this boot's monotonic clock can be trusted with it.
+        if (pending.bootCount != now.bootCount) return 0
+        return pending.remaining(now, MAX_COOLDOWN_MS)
+    }
+
+    /**
+     * A correct code waiting out the cooldown: once it's over (and the
+     * charger and schedules still allow it), unlock and say so; until then
+     * keep its alarm set. After a reboot the wait is simply dropped.
+     */
+    private fun settlePending(context: Context, store: Store) {
+        val pending = store.pendingUnlock ?: return
+        if (pending.bootCount != Now.read(context).bootCount) {
+            store.pendingUnlock = null
+            return
+        }
+        val left = pendingLeft(context, store)
+        if (left > 0) {
+            scheduleExact(context, ACTION_UNLOCK_DUE, left)
+            return
+        }
+        store.pendingUnlock = null
+        when (val refusal = friction(context)) {
+            null -> {
+                unlock(context)
+                Notifier.unlocked(context)
+            }
+            Attempt.NeedsCharger -> Notifier.unlockRefused(context, context.getString(R.string.unlock_needs_charger))
+            is Attempt.InSchedule -> Notifier.unlockRefused(
+                context, context.getString(R.string.unlock_in_schedule, BlockText.at(context, refusal.freeAt, ZonedDateTime.now())),
+            )
+            else -> Unit
+        }
+    }
+
+    /** Gives up a correct code's wait. */
+    fun cancelPending(context: Context) {
+        Store(context).pendingUnlock = null
+        cancel(context, ACTION_UNLOCK_DUE)
     }
 
     /**
@@ -300,6 +400,8 @@ object Locker {
      */
     private fun unlock(context: Context) {
         val store = Store(context)
+        store.pendingUnlock = null
+        cancel(context, ACTION_UNLOCK_DUE)
         store.unlockUntil = Deadline.after(Now.read(context), UNLOCK_MS)
         scheduleRelock(context, UNLOCK_MS)
         cancel(context, ACTION_RETRY_DNS)
@@ -374,6 +476,7 @@ object Locker {
         cancel(context, ACTION_RELOCK)
         cancel(context, ACTION_RETRY_DNS)
         cancel(context, ACTION_CHECK)
+        cancel(context, ACTION_UNLOCK_DUE)
         Store(context).clear()
         RulesStore.clear(context)
         Usage.get(context).clear()
@@ -421,6 +524,9 @@ object Locker {
             rules = rules,
             blocking = Signals.current().let { env -> rules.schedules.filter { Engine.isBlocking(it, now, usage, targets, env) } },
             quickBlock = rules.quickBlock?.takeIf { it.isActive(System.currentTimeMillis()) },
+            pendingUnlockMs = pendingLeft(context, store),
+            unlockOutside = if (rules.activeExtras.outsideSchedulesOnly) Friction.outsideSchedules(rules, now) else null,
+            onCharger = onCharger(context),
         )
     }
 
@@ -440,10 +546,13 @@ object Locker {
     // Lint only knows SCHEDULE_EXACT_ALARM; USE_EXACT_ALARM (declared) covers
     // it, and canScheduleExactAlarms() guards the call anyway.
     @SuppressLint("MissingPermission")
-    private fun scheduleRelock(context: Context, inMs: Long) {
+    private fun scheduleRelock(context: Context, inMs: Long) = scheduleExact(context, ACTION_RELOCK, inMs)
+
+    @SuppressLint("MissingPermission")
+    private fun scheduleExact(context: Context, action: String, inMs: Long) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val at = SystemClock.elapsedRealtime() + inMs
-        val intent = pending(context, ACTION_RELOCK)
+        val intent = pending(context, action)
         // Monotonic clock: moving the wall clock can't postpone the relock.
         if (alarms.canScheduleExactAlarms()) {
             alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, intent)

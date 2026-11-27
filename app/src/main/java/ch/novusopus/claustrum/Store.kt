@@ -55,6 +55,11 @@ class Store(context: Context) {
         get() = getDeadline(UNLOCK)
         set(value) = edit { putDeadline(UNLOCK, value) }
 
+    /** A correct code waiting out Strict Mode's cooldown: when it unlocks. Null: none. */
+    var pendingUnlock: Deadline?
+        get() = getDeadline(PENDING_UNLOCK)
+        set(value) = edit { putDeadline(PENDING_UNLOCK, value) }
+
     /** Wrong codes in a row; the next try waits [Backoff.waitMs] of this. */
     var failures: Int
         get() = prefs.getInt(FAILURES, 0)
@@ -154,6 +159,7 @@ class Store(context: Context) {
         const val ITERATIONS = "code.iterations"
         const val HARDENED = "hardened"
         const val UNLOCK = "unlock"
+        const val PENDING_UNLOCK = "pendingUnlock"
         const val FAILURES = "failures"
         const val NEXT_ATTEMPT = "nextAttempt"
         const val DNS_OUTCOME = "dns.outcome"

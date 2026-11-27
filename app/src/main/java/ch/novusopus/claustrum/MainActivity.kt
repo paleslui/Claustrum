@@ -27,6 +27,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import ch.novusopus.claustrum.block.Friction
 import ch.novusopus.claustrum.guard.BlockText
 import ch.novusopus.claustrum.guard.Inspector
 import ch.novusopus.claustrum.guard.Notifier
@@ -105,6 +106,8 @@ class MainActivity : Activity() {
     private lateinit var unlockInput: EditText
     private lateinit var unlockMessage: TextView
     private lateinit var unlockButton: Button
+    private lateinit var unlockFriction: TextView
+    private lateinit var pendingCancel: Button
     private lateinit var unlockedPanel: View
     private lateinit var relockButton: Button
     private lateinit var strictSwitch: Switch
@@ -176,6 +179,7 @@ class MainActivity : Activity() {
         navInspector.setOnClickListener { startActivity(Intent(this, InspectorActivity::class.java)) }
         navInspector.visibility = if (Inspector.available(this)) View.VISIBLE else View.GONE
         unlockButton.setOnClickListener { onUnlock() }
+        pendingCancel.setOnClickListener { onCancelPending() }
         relockButton.setOnClickListener { onRelock() }
         strictSwitch.setOnCheckedChangeListener(onStrictChanged)
         hostSave.setOnClickListener { onHostChange() }
@@ -353,8 +357,14 @@ class MainActivity : Activity() {
         removeExplain.setText(if (s.deviceOwner) R.string.remove_explain_owner else R.string.remove_explain_guard)
 
         val wait = left(s.waitMs)
-        unlockButton.isEnabled = !busy && wait <= 0
-        unlockMessage.note(withWait(unlockNote, wait))
+        val pending = left(s.pendingUnlockMs)
+        unlockButton.isEnabled = !busy && wait <= 0 && pending <= 0
+        pendingCancel.visibility = visibleIf(pending > 0)
+        pendingCancel.isEnabled = !busy
+        unlockMessage.note(
+            if (pending > 0) getString(R.string.unlock_pending, minutesSeconds(pending)) else withWait(unlockNote, wait)
+        )
+        unlockFriction.note(frictionText(s))
         removeConfirm.isEnabled = !busy && wait <= 0
         removeMessage.note(withWait(removeNote, wait))
         hostSave.isEnabled = !busy
@@ -397,13 +407,36 @@ class MainActivity : Activity() {
         return if (names.isEmpty()) getString(R.string.active_none) else getString(R.string.active_now, names.joinToString(", "))
     }
 
-    /** Once a second: count down, and reconcile the moment the unlock window closes. */
+    /** Strict Mode's unlock friction, while locked: what it asks on top of the code. */
+    private fun frictionText(s: Status): String? {
+        if (!s.rules.strict) return null
+        val e = s.rules.extras
+        val now = ZonedDateTime.now()
+        val parts = buildList {
+            if (e.cooldownMinutes > 0) add(getString(R.string.friction_cooldown, e.cooldownMinutes))
+            if (e.needsCharger) add(getString(R.string.friction_charger))
+            when (val o = s.unlockOutside) {
+                is Friction.Outside.At -> add(getString(R.string.friction_outside_at, BlockText.at(this@MainActivity, o.at, now)))
+                Friction.Outside.Now -> add(getString(R.string.friction_outside))
+                Friction.Outside.Suspended -> add(getString(R.string.friction_outside_suspended))
+                null -> Unit
+            }
+        }
+        return if (parts.isEmpty()) null else getString(R.string.unlock_friction, parts.joinToString(" · "))
+    }
+
+    /** Once a second: count down, and reconcile the moment the unlock window closes or a cooldown ends. */
     private fun onTick() {
         val s = status ?: return
         if (screen != Screen.MAIN) return
         if (s.unlockedForMs > 0 && left(s.unlockedForMs) <= 0 && !busy) {
             // The relock alarm fires on its own; this just keeps the screen honest.
             status = s.copy(unlockedForMs = 0)
+            refresh(reconcile = true)
+        }
+        if (s.pendingUnlockMs > 0 && left(s.pendingUnlockMs) <= 0 && !busy) {
+            // Its alarm unlocks on its own too; this shows it the moment it does.
+            status = s.copy(pendingUnlockMs = 0)
             refresh(reconcile = true)
         }
         render()
@@ -482,11 +515,23 @@ class MainActivity : Activity() {
         work({ Locker.unlockWithCode(app, input) to Locker.status(app) }, onError = { unlockNote = null }) { (attempt, s) ->
             setBusy(false)
             unlockNote = attemptNote(attempt)
-            if (attempt == Attempt.Correct) {
+            if (attempt == Attempt.Correct || attempt is Attempt.Pending) {
                 unlockInput.text.clear()
                 strictNote = null
             }
             show(s)
+        }
+    }
+
+    private fun onCancelPending() {
+        setBusy(true)
+        work({
+            Locker.cancelPending(app)
+            Locker.status(app)
+        }) {
+            setBusy(false)
+            unlockNote = null
+            show(it)
         }
     }
 
@@ -594,6 +639,10 @@ class MainActivity : Activity() {
         is Attempt.TooSoon -> null
         is Attempt.Malformed -> getString(R.string.code_malformed, attempt.valid, attempt.typed)
         Attempt.NotUnlocked -> getString(R.string.window_expired)
+        // The countdown takes over from here.
+        is Attempt.Pending -> null
+        Attempt.NeedsCharger -> getString(R.string.unlock_needs_charger)
+        is Attempt.InSchedule -> getString(R.string.unlock_in_schedule, BlockText.at(this, attempt.freeAt, ZonedDateTime.now()))
     }
 
     private fun withWait(note: String?, waitMs: Long): String? {
@@ -706,6 +755,8 @@ class MainActivity : Activity() {
         unlockInput = findViewById(R.id.unlockInput)
         unlockMessage = findViewById(R.id.unlockMessage)
         unlockButton = findViewById(R.id.unlockButton)
+        unlockFriction = findViewById(R.id.unlockFriction)
+        pendingCancel = findViewById(R.id.pendingCancel)
         unlockedPanel = findViewById(R.id.unlockedPanel)
         relockButton = findViewById(R.id.relockButton)
         strictSwitch = findViewById(R.id.strictSwitch)

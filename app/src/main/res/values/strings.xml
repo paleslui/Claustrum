@@ -14,6 +14,10 @@
     <string name="channel_guard">Schutz</string>
     <string name="limit_warning_title">Noch 1 Minute</string>
     <string name="limit_warning_text">„%1$s“: Das Kontingent ist um %2$s aufgebraucht.</string>
+    <string name="channel_unlock">Entsperren</string>
+    <string name="unlocked_title">Claustrum ist entsperrt</string>
+    <string name="unlocked_text">Die Wartezeit ist um: 20 Minuten lang pausieren alle Sperren.</string>
+    <string name="unlock_refused_title">Nicht entsperrt</string>
     <string name="guard_off_title">Claustrum-Schutz ist aus</string>
     <string name="guard_off_text">Die Bedienungshilfe „Claustrum“ läuft nicht, und ohne sie sperrt Claustrum nichts. Tippen und sie wieder einschalten.</string>
 
@@ -160,6 +164,17 @@
     <string name="code_malformed">Ein Code hat 32 Zeichen: A–Z ohne I und O, Ziffern 2–9. (Gültig: %1$d, eingegeben: %2$d)</string>
     <string name="code_wrong">Falscher Code.</string>
     <string name="code_wait">Nächster Versuch in %1$d s.</string>
+    <string name="unlock_pending_started">Code richtig. Entsperrt in %1$d Minuten (Wartezeit des strengen Modus).</string>
+    <string name="unlock_pending">Code richtig – entsperrt in %1$s.</string>
+    <string name="unlock_pending_cancel">Warten abbrechen</string>
+    <string name="unlock_needs_charger">Entsperren geht nur am Ladegerät. Schliess es an und versuch es nochmals.</string>
+    <string name="unlock_in_schedule">Entsperren geht erst ausserhalb der Zeitpläne, ab %1$s.</string>
+    <string name="unlock_friction">Zusätzlich zum Code: %1$s</string>
+    <string name="friction_cooldown">%1$d Minuten Wartezeit</string>
+    <string name="friction_charger">nur am Ladegerät</string>
+    <string name="friction_outside">nur ausserhalb der Zeitpläne</string>
+    <string name="friction_outside_at">nur ausserhalb der Zeitpläne (ab %1$s)</string>
+    <string name="friction_outside_suspended">„nur ausserhalb der Zeitpläne“ ausgesetzt: Die Zeitpläne lassen keine freie Minute</string>
 
     <!-- Unlocked -->
     <string name="relock_now">Jetzt wieder sperren</string>
