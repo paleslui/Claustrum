@@ -22,18 +22,26 @@ import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import ch.novusopus.claustrum.block.Engine
 import ch.novusopus.claustrum.block.Periods
+import ch.novusopus.claustrum.block.Rules
+import ch.novusopus.claustrum.block.Sites
+import ch.novusopus.claustrum.block.StrictExtras
+import ch.novusopus.claustrum.block.Subject
 import ch.novusopus.claustrum.block.UsageTracker
 import ch.novusopus.claustrum.block.Verdict
 import ch.novusopus.claustrum.block.Warning
 import ch.novusopus.claustrum.guard.Apps
 import ch.novusopus.claustrum.guard.BlockText
+import ch.novusopus.claustrum.guard.BrowserRule
 import ch.novusopus.claustrum.guard.DetectionRules
+import ch.novusopus.claustrum.guard.Health
 import ch.novusopus.claustrum.guard.Inspector
 import ch.novusopus.claustrum.guard.Notifier
+import ch.novusopus.claustrum.guard.Precondition
 import ch.novusopus.claustrum.guard.RulesStore
 import ch.novusopus.claustrum.guard.Screen
 import ch.novusopus.claustrum.guard.ScreenMatcher
 import ch.novusopus.claustrum.guard.SecureSettings
+import ch.novusopus.claustrum.guard.Signals
 import ch.novusopus.claustrum.guard.Usage
 import ch.novusopus.claustrum.guard.WindowSnapshot
 import java.time.Duration
@@ -42,9 +50,13 @@ import java.time.ZonedDateTime
 
 /**
  * The guard: Claustrum's one accessibility service. It
- *  - sees which app is in front, counts its time (screen on only) and its opens,
- *  - while locked, blocks apps that a schedule or the Quick Block blocks
- *    (block screen) and bounces protected Settings screens to the home screen,
+ *  - sees which app is in front, counts its time (screen on only) and its
+ *    opens, and in the supported browsers the time and opens of the sites a
+ *    schedule names (read from the address bar),
+ *  - while locked, blocks apps, websites and keyword pages that a schedule
+ *    or the Quick Block blocks (block screen) and bounces protected screens
+ *    to the home screen (Settings pages, and with Strict Mode's extras the
+ *    install and uninstall prompts, Recents, all of Settings),
  *  - while locked, puts Private DNS back the moment it changes (Guard mode,
  *    with WRITE_SECURE_SETTINGS),
  *  - warns a minute before a usage limit runs out.
@@ -56,6 +68,14 @@ class ClaustrumGuard : AccessibilityService() {
     companion object {
         private const val TICK_MS = 30_000L
         private const val CONTENT_DELAY_MS = 250L
+        /** Browsers change their contents all the time; the address bar needs a look only now and then. */
+        private const val BROWSER_DELAY_MS = 500L
+        /** The address bar may scroll away with the page; until another one shows, the last address stands. */
+        private const val PAGE_MEMORY_MS = 10 * 60_000L
+        /** Recents is told apart from the home screen by its buttons; if that ever goes wrong, stop bouncing for a while. */
+        private const val LOOP_WINDOW_MS = 10_000L
+        private const val LOOP_PAUSE_MS = 30_000L
+        private const val MAX_TITLE_NODES = 150
         private const val BOUNCE_GAP_MS = 800L
         private const val TOAST_GAP_MS = 2_000L
         private const val REBLOCK_GAP_MS = 1_500L
@@ -73,10 +93,15 @@ class ClaustrumGuard : AccessibilityService() {
 
     private class Win(val window: AccessibilityWindowInfo?, val root: AccessibilityNodeInfo, val pkg: String)
 
+    /** What a browser's address bar (and, for keywords, the page title) showed. */
+    private data class Page(val url: String?, val host: String?, val title: String?, val readAt: Long)
+
     private val main = Handler(Looper.getMainLooper())
     private val tracker = UsageTracker()
     // A picture-in-picture window accrues time on its own (it can't be covered by the block screen, but it counts).
     private val pipTracker = UsageTracker()
+    // The counted site shown in the browser in front, alongside the browser's own time.
+    private val siteTracker = UsageTracker()
     private lateinit var store: Store
     private lateinit var usage: Usage
     private var self = ""
@@ -91,6 +116,15 @@ class ClaustrumGuard : AccessibilityService() {
     private var toastAt = Long.MIN_VALUE / 2
     private var seenAt = 0L
     private val warned = LinkedHashSet<String>()
+    private var lastPage: Page? = null
+    private var lastPagePkg: String? = null
+    private val recentsBounces = ArrayDeque<Long>()
+    private var recentsPausedUntil = Long.MIN_VALUE / 2
+
+    // Derived from the rules, refreshed whenever they change.
+    private var guardPackages: Set<String> = emptySet()
+    private var countsSites = false
+    private var watchesPages = false
 
     private val soon = Runnable { soonPending = false; evaluate() }
     private val recheck = Runnable { evaluate() }
@@ -108,7 +142,11 @@ class ClaustrumGuard : AccessibilityService() {
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (store.isGuardKey(key)) evaluateSoon(0)
     }
-    private val rulesListener: () -> Unit = { evaluateSoon(0) }
+    private val rulesListener: () -> Unit = {
+        safely("rules") { readRules() }
+        evaluateSoon(0)
+    }
+    private val signalsListener: () -> Unit = { evaluateSoon(0) }
 
     private val restoreDns = Runnable {
         val app = applicationContext
@@ -148,6 +186,9 @@ class ClaustrumGuard : AccessibilityService() {
 
         store.register(prefsListener)
         RulesStore.addListener(rulesListener)
+        readRules()
+        Signals.addListener(signalsListener)
+        Signals.attach(this)
         for (key in listOf(SecureSettings.PRIVATE_DNS_MODE, SecureSettings.PRIVATE_DNS_SPECIFIER)) {
             contentResolver.registerContentObserver(Settings.Global.getUriFor(key), false, dnsObserver)
         }
@@ -168,6 +209,7 @@ class ClaustrumGuard : AccessibilityService() {
         interactive = usable()
         tracker.setAccruing(interactive, elapsed())
         pipTracker.setAccruing(interactive, elapsed())
+        siteTracker.setAccruing(interactive, elapsed())
         running = true
         Notifier.cancelGuardOff(this)
         if (interactive) main.post(tick)
@@ -186,8 +228,11 @@ class ClaustrumGuard : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> evaluateSoon(0)
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 val pkg = event.packageName?.toString() ?: return
-                val reads = pkg in DetectionRules.GUARD_PACKAGES || (pkg in DetectionRules.WATCHED && Inspector.enabled(this))
-                if (reads) evaluateSoon(CONTENT_DELAY_MS)
+                when {
+                    pkg in guardPackages -> evaluateSoon(CONTENT_DELAY_MS)
+                    pkg in DetectionRules.BROWSER_PACKAGES && (countsSites || watchesPages) -> evaluateSoon(BROWSER_DELAY_MS)
+                    pkg in DetectionRules.WATCHED && Inspector.enabled(this) -> evaluateSoon(CONTENT_DELAY_MS)
+                }
             }
             else -> Unit
         }
@@ -215,6 +260,8 @@ class ClaustrumGuard : AccessibilityService() {
         main.removeCallbacksAndMessages(null)
         store.unregister(prefsListener)
         RulesStore.removeListener(rulesListener)
+        Signals.removeListener(signalsListener)
+        Signals.detach()
         contentResolver.unregisterContentObserver(dnsObserver)
         runCatching { unregisterReceiver(screenReceiver) }
         runCatching { unregisterReceiver(packageReceiver) }
@@ -238,16 +285,49 @@ class ClaustrumGuard : AccessibilityService() {
         safely("screen") {
             record(tracker.setAccruing(on, elapsed()))
             record(pipTracker.setAccruing(on, elapsed()))
+            record(siteTracker.setAccruing(on, elapsed()))
         }
         main.removeCallbacks(tick)
         main.removeCallbacks(recheck)
         if (on) main.post(tick) else noteSeen(force = true)
     }
 
+    /** What the rules say about reading windows, worked out once per change instead of on every look. */
+    private fun readRules() {
+        val rules = RulesStore.get(this)
+        val extras = rules.activeExtras
+        guardPackages = DetectionRules.guardPackages { extraOn(extras, it) }
+        countsSites = rules.countedSites.isNotEmpty()
+        watchesPages = rules.watchesPages
+    }
+
+    private fun extraOn(extras: StrictExtras, p: Precondition) = when (p) {
+        Precondition.NO_INSTALL -> extras.noInstall
+        Precondition.NO_UNINSTALL -> extras.noUninstall
+        Precondition.NO_RECENTS -> extras.noRecents
+        Precondition.NO_SETTINGS -> extras.noSettings
+        else -> false
+    }
+
+    /** The state guarded screens depend on, each asked of Android at most once per look and only if needed. */
+    private inner class Preconditions(private val extras: StrictExtras) {
+        private val admin by lazy { isAdminActive() }
+        private val listener by lazy { Health.listenerEnabled(this@ClaustrumGuard) }
+        private val location by lazy { Signals.hasBackgroundLocation(this@ClaustrumGuard) }
+
+        fun holds(p: Precondition): Boolean = when (p) {
+            Precondition.ALWAYS -> true
+            Precondition.ADMIN_ACTIVE -> admin
+            Precondition.LISTENER_ENABLED -> listener
+            Precondition.LOCATION_GRANTED -> location
+            else -> extraOn(extras, p)
+        }
+    }
+
     /**
-     * One look at the screen. Settings guard first (a protected screen is
-     * bounced), then the apps on screen (a blocked one gets the block
-     * screen), then the bookkeeping for the app in front.
+     * One look at the screen. Protected screens first (bounced), then the
+     * apps on screen and the page in the browser in front (a blocked one
+     * gets the block screen), then the bookkeeping for what's in front.
      */
     private fun evaluate() = safely("evaluate") { evaluateNow() }
 
@@ -260,60 +340,141 @@ class ClaustrumGuard : AccessibilityService() {
         val nowMs = elapsed()
         val locked = Locker.isLocked(this, store)
         val inspecting = Inspector.enabled(this)
+        val rules = RulesStore.get(this)
 
         if (locked || inspecting) {
-            var adminActive: Boolean? = null
+            var preconditions: Preconditions? = null
             for (win in wins) {
-                if (!inspecting && win.pkg !in DetectionRules.GUARD_PACKAGES) continue
+                val guarded = locked && win.pkg in guardPackages
+                if (!inspecting && !guarded) continue
                 val snapshot = snapshot(win)
-                val screen = if (locked && win.pkg in DetectionRules.GUARD_PACKAGES) {
-                    val admin = adminActive ?: isAdminActive().also { adminActive = it }
-                    ScreenMatcher.guarded(snapshot, self, admin)
+                val screen = if (guarded) {
+                    val p = preconditions ?: Preconditions(rules.activeExtras).also { preconditions = it }
+                    ScreenMatcher.guarded(snapshot, self) { p.holds(it) }
                 } else {
                     null
                 }
                 if (inspecting) Inspector.window(snapshot, self, screen?.let { "gesperrt: ${it.label}" })
-                if (screen != null) {
-                    bounce(screen)
-                    return
-                }
+                if (screen != null && bounce(screen)) return
             }
         }
 
         val pip = wins.firstOrNull { it.window?.isInPictureInPictureMode == true }?.pkg
         if (pip != pipTracker.current) record(pipTracker.moveTo(pip, nowMs))
-        val front = wins.firstOrNull { it.window?.isInPictureInPictureMode != true }?.pkg
-        if (front == null) {
+        val frontWin = wins.firstOrNull { it.window?.isInPictureInPictureMode != true }
+        val front = frontWin?.pkg
+        if (frontWin == null || front == null) {
             // No app in front (a dream, a system screen): nothing accrues.
             record(tracker.moveTo(null, nowMs))
+            record(siteTracker.moveTo(null, nowMs))
             return
         }
+
+        val page = page(frontWin, rules, locked, inspecting, nowMs)
+        val siteKey = page?.host?.let { Sites.mostSpecific(rules.countedSites, it) }?.let(Sites::key)
         val isNew = tracker.isNewOpen(front, nowMs)
+        val siteIsNew = siteKey != null && siteTracker.isNewOpen(siteKey, nowMs)
         var next: ZonedDateTime? = null
         if (locked) {
-            val rules = RulesStore.get(this)
             val targets = Apps.targets(this)
-            val live = buildMap {
-                tracker.current?.let { put(it, tracker.pending(nowMs)) }
-                pipTracker.current?.let { put(it, (get(it) ?: 0) + pipTracker.pending(nowMs)) }
-            }
+            val live = HashMap<String, Long>()
+            for (t in listOf(tracker, pipTracker, siteTracker)) t.current?.let { live.merge(it, t.pending(nowMs), Long::plus) }
             val counts = usage.snapshot(now, live)
+            val env = Signals.current()
             for (pkg in wins.map { it.pkg }.distinct()) {
                 // Only the app in front can be a fresh open; split-screen partners are already open.
-                val verdict = Engine.evaluate(rules, pkg, now, counts, targets, ongoing = pkg != front || !isNew)
+                val verdict = Engine.evaluate(rules, pkg, now, counts, targets, ongoing = pkg != front || !isNew, env)
                 if (verdict.blocked) {
-                    block(pkg, verdict, now, Engine.freeAt(rules, pkg, now, counts, targets))
+                    val label = Apps.label(this, pkg)
+                    block(pkg, pkg, label, verdict, now, Engine.freeAt(rules, pkg, now, counts, targets, env), countAs = pkg, back = false)
                     return
                 }
                 next = earliest(next, verdict.recheckAt)
                 if (pkg == front) next = earliest(next, warn(verdict.warnings, now))
+            }
+            if (page != null && rules.watchesPages) {
+                val subject = Subject.Page(page.host, listOfNotNull(page.url, page.title))
+                val verdict = Engine.evaluate(rules, subject, now, counts, targets, ongoing = siteKey != null && !siteIsNew, env)
+                if (verdict.blocked) {
+                    blockPage(front, page, siteKey, rules, verdict, now, Engine.freeAt(rules, subject, now, counts, targets, env))
+                    return
+                }
+                next = earliest(next, verdict.recheckAt)
+                next = earliest(next, warn(verdict.warnings, now))
             }
         }
         if (front != tracker.current) {
             record(tracker.moveTo(front, nowMs))
             if (isNew) usage.addLaunch(front, now)
         }
+        if (siteKey != siteTracker.current) {
+            record(siteTracker.moveTo(siteKey, nowMs))
+            if (siteIsNew && siteKey != null) usage.addLaunch(siteKey, now)
+        }
         next?.let { scheduleRecheck(it, now) }
+    }
+
+    /**
+     * The page in [win] if it's a supported browser and something needs it:
+     * counted sites (also unlocked), websites and keywords (locked), the
+     * Inspector. If the address bar isn't there (scrolled away with the
+     * page, a video in full screen), the last address read in this browser stands.
+     */
+    private fun page(win: Win, rules: Rules, locked: Boolean, inspecting: Boolean, nowMs: Long): Page? {
+        val browser = DetectionRules.browser(win.pkg)
+        if (browser == null) {
+            lastPage = null
+            lastPagePkg = null
+            return null
+        }
+        if (!(countsSites || (locked && watchesPages) || inspecting)) return null
+        val wantTitle = inspecting || (locked && rules.schedules.any { it.enabled && it.keywords.isNotEmpty() })
+        val read = readPage(win, browser, wantTitle, nowMs)
+        if (read != null) {
+            lastPage = read
+            lastPagePkg = win.pkg
+            if (inspecting) Inspector.logChanged("${browser.name}: Adresse=${read.url} host=${read.host} Titel=${read.title}")
+            return read
+        }
+        val kept = lastPage?.takeIf { lastPagePkg == win.pkg && nowMs - it.readAt < PAGE_MEMORY_MS }
+        if (kept == null) {
+            lastPage = null
+            lastPagePkg = null
+        }
+        return kept
+    }
+
+    /** Reads just the address bar (one lookup by view ID) and, if asked, the title of the web content. Null: no address bar on screen. */
+    private fun readPage(win: Win, browser: BrowserRule, wantTitle: Boolean, nowMs: Long): Page? {
+        var bar: AccessibilityNodeInfo? = null
+        for (id in browser.urlBarIds) {
+            val full = if (id.startsWith(":")) win.pkg + id else id
+            bar = try {
+                win.root.findAccessibilityNodeInfosByViewId(full).firstOrNull()
+            } catch (e: RuntimeException) {
+                null
+            }
+            if (bar != null) break
+        }
+        bar ?: return null
+        val url = if (bar.isShowingHintText) null else bar.text?.toString()?.takeIf { it.isNotBlank() }
+        return Page(url, url?.let(Sites::hostOf), if (wantTitle) webTitle(win.root) else null, nowMs)
+    }
+
+    /** The title of the web content: the text of its WebView node (Chromium and GeckoView both expose it there). */
+    private fun webTitle(root: AccessibilityNodeInfo): String? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < MAX_TITLE_NODES) {
+            val node = queue.removeFirst()
+            seen++
+            if (node.className?.toString()?.endsWith("WebView") == true) {
+                (node.text ?: node.contentDescription)?.toString()?.takeIf { it.isNotBlank() }?.let { return it }
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+        }
+        return null
     }
 
     /** The app windows on screen, the focused one first, then by layer (top first). */
@@ -353,7 +514,7 @@ class ClaustrumGuard : AccessibilityService() {
             val node = queue.removeFirst()
             seen++
             val text = node.text?.toString()
-            node.viewIdResourceName?.let { ids.getOrPut(it) { mutableListOf() }.add(text.orEmpty()) }
+            if (node.isVisibleToUser) node.viewIdResourceName?.let { ids.getOrPut(it) { mutableListOf() }.add(text.orEmpty()) }
             if (!text.isNullOrBlank()) texts += text
             node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(texts::add)
             for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
@@ -368,14 +529,16 @@ class ClaustrumGuard : AccessibilityService() {
 
     /**
      * Back first (closes the dialog or page, so Settings doesn't reopen on
-     * it and bounce again forever), then home.
+     * it and bounce again forever), then home. False: not bounced (Recents
+     * paused after bouncing in a loop), go on looking.
      */
-    private fun bounce(screen: Screen) {
+    private fun bounce(screen: Screen): Boolean {
         val nowMs = elapsed()
+        if (screen == Screen.RECENTS && !recentsMayBounce(nowMs)) return false
         if (nowMs - bouncedAt < BOUNCE_GAP_MS) {
             // Still there once the gap is over: bounce again then, events or not.
             main.postDelayed(recheck, BOUNCE_GAP_MS - (nowMs - bouncedAt) + 50)
-            return
+            return true
         }
         bouncedAt = nowMs
         performGlobalAction(GLOBAL_ACTION_BACK)
@@ -385,31 +548,91 @@ class ClaustrumGuard : AccessibilityService() {
             Toast.makeText(this, R.string.guard_toast, Toast.LENGTH_SHORT).show()
         }
         if (Inspector.enabled(this)) Inspector.log("zurück + Startbildschirm: ${screen.label}")
+        return true
     }
 
-    private fun block(pkg: String, verdict: Verdict, now: ZonedDateTime, freeAt: ZonedDateTime?) {
+    /**
+     * Recents is recognised by buttons only it shows. Should the home screen
+     * ever look like it on some launcher, bouncing would never end: three
+     * bounces within [LOOP_WINDOW_MS] pause it for [LOOP_PAUSE_MS]. Only for
+     * Recents; the protected Settings pages never pause.
+     */
+    private fun recentsMayBounce(nowMs: Long): Boolean {
+        if (nowMs < recentsPausedUntil) return false
+        while (recentsBounces.isNotEmpty() && nowMs - recentsBounces.first() > LOOP_WINDOW_MS) recentsBounces.removeFirst()
+        if (recentsBounces.size >= 3) {
+            recentsBounces.clear()
+            recentsPausedUntil = nowMs + LOOP_PAUSE_MS
+            if (Inspector.enabled(this)) Inspector.log("Übersicht: in einer Schleife, 30 s Pause")
+            return false
+        }
+        recentsBounces.addLast(nowMs)
+        return true
+    }
+
+    /**
+     * The block screen for [key] (an app, or a page), showing [iconPkg]'s
+     * icon and "[label] ist gesperrt". [back]: go back first, so the
+     * browser leaves the blocked page behind it.
+     */
+    private fun block(
+        key: String,
+        iconPkg: String,
+        label: String,
+        verdict: Verdict,
+        now: ZonedDateTime,
+        freeAt: ZonedDateTime?,
+        countAs: String,
+        back: Boolean,
+    ) {
         val nowMs = elapsed()
-        // The block screen is on its way; the events in between change nothing. But if the app is
+        // The block screen is on its way; the events in between change nothing. But if it's
         // still (or again) in front once the gap is over, block again then, events or not.
-        if (pkg == blockedPkg && nowMs - blockedAt < REBLOCK_GAP_MS) {
+        if (key == blockedPkg && nowMs - blockedAt < REBLOCK_GAP_MS) {
             main.postDelayed(recheck, REBLOCK_GAP_MS - (nowMs - blockedAt) + 50)
             return
         }
-        val again = pkg == blockedPkg && nowMs - blockedAt < REPEAT_BLOCK_MS
-        blockedPkg = pkg
+        val again = key == blockedPkg && nowMs - blockedAt < REPEAT_BLOCK_MS
+        blockedPkg = key
         blockedAt = nowMs
-        usage.addBlocked(pkg, now)
+        usage.addBlocked(countAs, now)
         val lines = BlockText.lines(this, verdict.blocks, now)
         val until = freeAt?.let { BlockText.at(this, it, now) }
-        val shown = try {
-            startActivity(BlockActivity.intent(this, pkg, Apps.label(this, pkg), lines, until))
-            true
-        } catch (e: RuntimeException) {
-            false
+        val intent = BlockActivity.intent(this, iconPkg, label, lines, until)
+        val show = Runnable {
+            val shown = try {
+                startActivity(intent)
+                true
+            } catch (e: RuntimeException) {
+                false
+            }
+            // If the block screen didn't make it (or it came straight back), home is the fallback.
+            if (!shown || again) performGlobalAction(GLOBAL_ACTION_HOME)
         }
-        // If the block screen didn't make it (or the app came straight back), home is the fallback.
-        if (!shown || again) performGlobalAction(GLOBAL_ACTION_HOME)
-        if (Inspector.enabled(this)) Inspector.log("gesperrt: $pkg — ${lines.joinToString(" | ")}")
+        if (back) {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            main.postDelayed(show, 120)
+        } else {
+            show.run()
+        }
+        if (Inspector.enabled(this)) Inspector.log("gesperrt: $key — ${lines.joinToString(" | ")}")
+    }
+
+    /** A blocked page: counted under its site, or the keyword that caught it. */
+    private fun blockPage(
+        browser: String,
+        page: Page,
+        siteKey: String?,
+        rules: Rules,
+        verdict: Verdict,
+        now: ZonedDateTime,
+        freeAt: ZonedDateTime?,
+    ) {
+        val texts = listOfNotNull(page.url, page.title)
+        val keyword = Sites.keywordHit(rules.schedules.filter { it.enabled }.flatMap { it.keywords }, texts)
+        val countAs = siteKey ?: keyword?.let { Sites.KEYWORD_PREFIX + it } ?: browser
+        val label = page.host?.takeIf { siteKey != null || keyword == null } ?: getString(R.string.block_this_page)
+        block("page:${page.host ?: keyword}", browser, label, verdict, now, freeAt, countAs, back = true)
     }
 
     /** Posts due warnings; returns when the next one is due. */
@@ -444,6 +667,7 @@ class ClaustrumGuard : AccessibilityService() {
     private fun flush() {
         record(tracker.take(elapsed()))
         record(pipTracker.take(elapsed()))
+        record(siteTracker.take(elapsed()))
     }
 
     /**

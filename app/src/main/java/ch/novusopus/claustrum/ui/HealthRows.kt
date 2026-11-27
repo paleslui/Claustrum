@@ -22,7 +22,11 @@ class HealthRows(private val activity: Activity, private val container: LinearLa
 
     fun render(report: Health.Report) {
         container.removeAllViews()
-        for (item in report.items) row(item, report)
+        for (item in report.items) {
+            // Location is asked for only once a schedule needs it.
+            if (item.check == Health.Check.LOCATION && !item.required && item.ok != true) continue
+            row(item, report)
+        }
     }
 
     private fun row(item: Health.Item, report: Health.Report) {
@@ -32,11 +36,17 @@ class HealthRows(private val activity: Activity, private val container: LinearLa
             false -> "✗"
             null -> "?"
         }
-        val tag = activity.getString(if (check.required) R.string.health_required else R.string.health_optional)
+        val tag = activity.getString(
+            when {
+                check.required -> R.string.health_required
+                item.required -> R.string.health_needed
+                else -> R.string.health_optional
+            }
+        )
         val title = Ui.text(activity, "$mark  ${activity.getString(title(check))}  ($tag)", bold = true).apply {
             when (item.ok) {
                 true -> setTextColor(Ui.okColor(activity))
-                false -> if (check.required) setTextColor(Ui.errorColor(activity))
+                false -> if (item.required) setTextColor(Ui.errorColor(activity))
                 null -> Unit
             }
         }
@@ -63,7 +73,7 @@ class HealthRows(private val activity: Activity, private val container: LinearLa
         if (item.ok == true || Health.intent(activity, check) == null) return
         val label = when (check) {
             Health.Check.DEVICE_ADMIN -> R.string.health_activate
-            Health.Check.NOTIFICATIONS, Health.Check.USAGE_ACCESS -> R.string.health_allow
+            Health.Check.NOTIFICATIONS, Health.Check.USAGE_ACCESS, Health.Check.NOTIFICATION_ACCESS, Health.Check.LOCATION -> R.string.health_allow
             else -> R.string.health_open
         }
         container.add(Ui.button(activity, activity.getString(label)) { open(check) }, topDp = 4, wrap = true)
@@ -98,6 +108,8 @@ class HealthRows(private val activity: Activity, private val container: LinearLa
         Health.Check.NOTIFICATIONS -> R.string.health_notifications
         Health.Check.SECURE_SETTINGS -> R.string.health_secure
         Health.Check.EXACT_ALARMS -> R.string.health_exact
+        Health.Check.NOTIFICATION_ACCESS -> R.string.health_listener
+        Health.Check.LOCATION -> R.string.health_location
     }
 
     private fun explanation(check: Health.Check) = when (check) {
@@ -108,6 +120,8 @@ class HealthRows(private val activity: Activity, private val container: LinearLa
         Health.Check.NOTIFICATIONS -> R.string.health_notifications_explain
         Health.Check.SECURE_SETTINGS -> R.string.health_secure_explain
         Health.Check.EXACT_ALARMS -> R.string.health_exact_explain
+        Health.Check.NOTIFICATION_ACCESS -> R.string.health_listener_explain
+        Health.Check.LOCATION -> R.string.health_location_explain
     }
 
     /** Names of the required items still red, for the banner. */

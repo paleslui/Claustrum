@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.util.Log
 import ch.novusopus.claustrum.block.Periods
+import ch.novusopus.claustrum.block.Sites
 import ch.novusopus.claustrum.block.UsageSnapshot
 import java.time.Instant
 import java.time.ZoneId
@@ -13,13 +14,16 @@ import java.time.ZonedDateTime
 
 /**
  * Usage counters on the device, per app and local clock hour: time in front
- * (screen on), opens, blocked attempts. They survive restarts and reboots,
- * and nothing ever leaves the phone. Phase B's statistics read the same table.
+ * (screen on), opens, blocked attempts, dismissed notifications. Sites a
+ * schedule names count under their [Sites.key],
+ * pages caught by a keyword under "kw:" plus the keyword (blocked attempts
+ * only); no other address is ever stored. They survive restarts and
+ * reboots, and nothing ever leaves the phone. The statistics read the same table.
  *
  * The current hour and day are also kept in memory, so the guard can decide
  * without a query; every write updates both.
  */
-class Usage private constructor(context: Context) : SQLiteOpenHelper(context, "usage.db", null, 1) {
+class Usage private constructor(context: Context) : SQLiteOpenHelper(context, "usage.db", null, 2) {
 
     init {
         setWriteAheadLoggingEnabled(true)
@@ -34,12 +38,15 @@ class Usage private constructor(context: Context) : SQLiteOpenHelper(context, "u
                 fg_ms INTEGER NOT NULL DEFAULT 0,
                 launches INTEGER NOT NULL DEFAULT 0,
                 blocked INTEGER NOT NULL DEFAULT 0,
+                notifications INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (hour_start, pkg))"""
         )
         db.execSQL("CREATE INDEX usage_day ON usage (day)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE usage ADD COLUMN notifications INTEGER NOT NULL DEFAULT 0")
+    }
 
     private var hourKey = Long.MIN_VALUE
     private var dayKey = ""
@@ -59,6 +66,64 @@ class Usage private constructor(context: Context) : SQLiteOpenHelper(context, "u
 
     @Synchronized
     fun addBlocked(pkg: String, at: ZonedDateTime) = add(Periods.hourStart(at), pkg, blocked = 1)
+
+    @Synchronized
+    fun addNotification(pkg: String, at: ZonedDateTime) = add(Periods.hourStart(at), pkg, notifications = 1)
+
+    /** One app's (or site's) totals over some time, for the statistics. */
+    data class Row(val pkg: String, val ms: Long, val launches: Int, val blocked: Int, val notifications: Int)
+
+    /** Totals per app from [from] (inclusive) to [to] (exclusive), most time first. */
+    @Synchronized
+    fun totals(from: ZonedDateTime, to: ZonedDateTime): List<Row> {
+        val rows = mutableListOf<Row>()
+        safely {
+            readableDatabase.rawQuery(
+                """SELECT pkg, SUM(fg_ms), SUM(launches), SUM(blocked), SUM(notifications) FROM usage
+                   WHERE hour_start >= ? AND hour_start < ? GROUP BY pkg""",
+                arrayOf(from.toInstant().toEpochMilli().toString(), to.toInstant().toEpochMilli().toString()),
+            ).use { c ->
+                while (c.moveToNext()) rows += Row(c.getString(0), c.getLong(1), c.getInt(2), c.getInt(3), c.getInt(4))
+            }
+        }
+        return rows.sortedWith(compareByDescending<Row> { it.ms }.thenByDescending { it.launches + it.blocked + it.notifications })
+    }
+
+    /** Time in front per stretch: [starts] are consecutive boundaries, the result has one less entry. */
+    @Synchronized
+    fun series(starts: List<ZonedDateTime>, exclude: Set<String> = emptySet()): List<Long> {
+        val result = MutableList(maxOf(0, starts.size - 1)) { 0L }
+        if (result.isEmpty()) return result
+        val bounds = starts.map { it.toInstant().toEpochMilli() }
+        safely {
+            readableDatabase.rawQuery(
+                "SELECT hour_start, pkg, fg_ms FROM usage WHERE hour_start >= ? AND hour_start < ?",
+                arrayOf(bounds.first().toString(), bounds.last().toString()),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    if (c.getString(1) in exclude || Sites.isKey(c.getString(1))) continue
+                    val at = c.getLong(0)
+                    val i = bounds.indexOfLast { it <= at }.coerceIn(0, result.size - 1)
+                    result[i] += c.getLong(2)
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Deletes the statistics. With [keepToday] (while locked) today's rows
+     * stay: they are what the day's and the hour's limits count.
+     */
+    @Synchronized
+    fun clearStatistics(now: ZonedDateTime, keepToday: Boolean) {
+        if (!keepToday) {
+            clear()
+            return
+        }
+        val today = Periods.dayStart(now).toInstant().toEpochMilli()
+        safely { writableDatabase.delete("usage", "hour_start < ?", arrayOf(today.toString())) }
+    }
 
     /** The current hour and day, plus [live]: time not written yet for the apps on screen. */
     @Synchronized
@@ -83,23 +148,24 @@ class Usage private constructor(context: Context) : SQLiteOpenHelper(context, "u
 
     @Synchronized
     fun clear() {
-        writableDatabase.delete("usage", null, null)
+        safely { writableDatabase.delete("usage", null, null) }
         hourKey = Long.MIN_VALUE
         dayKey = ""
     }
 
-    private fun add(hourStart: ZonedDateTime, pkg: String, ms: Long = 0, launches: Int = 0, blocked: Int = 0) {
+    private fun add(hourStart: ZonedDateTime, pkg: String, ms: Long = 0, launches: Int = 0, blocked: Int = 0, notifications: Int = 0) {
         val hour = hourStart.toInstant().toEpochMilli()
         val day = hourStart.toLocalDate().toString()
         // The in-memory counts below go on even if the disk refuses, so limits keep working.
         safely {
             writableDatabase.execSQL(
-                """INSERT INTO usage (hour_start, day, pkg, fg_ms, launches, blocked) VALUES (?, ?, ?, ?, ?, ?)
+                """INSERT INTO usage (hour_start, day, pkg, fg_ms, launches, blocked, notifications) VALUES (?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT (hour_start, pkg) DO UPDATE SET
                      fg_ms = fg_ms + excluded.fg_ms,
                      launches = launches + excluded.launches,
-                     blocked = blocked + excluded.blocked""",
-                arrayOf<Any>(hour, day, pkg, ms, launches, blocked),
+                     blocked = blocked + excluded.blocked,
+                     notifications = notifications + excluded.notifications""",
+                arrayOf<Any>(hour, day, pkg, ms, launches, blocked, notifications),
             )
         }
         if (hour == hourKey) {

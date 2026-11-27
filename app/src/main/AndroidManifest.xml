@@ -44,6 +44,17 @@
     <!-- Read which Private DNS server the network actually uses, for the health screen. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!--
+        Location and Wi-Fi conditions. Asked for only when such a condition is
+        created. "All the time", because the guard runs in the background;
+        Wi-Fi names need the location too. Android's own providers only: no
+        network access by Claustrum.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
     <!-- The apps blocking is about (launcher icons), plus launchers, phone apps and keyboards, which are never blocked. -->
     <queries>
         <intent>
@@ -59,6 +70,12 @@
         </intent>
         <intent>
             <action android:name="android.view.InputMethod" />
+        </intent>
+        <!-- Browsers: every app that opens any web address. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
         </intent>
     </queries>
 
@@ -124,6 +141,21 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/guard" />
+        </service>
+
+        <!--
+            Notification blocking. Only the system may bind it, once the user
+            allows notification access. Its class name is stored as the enabled
+            listener and must never change.
+        -->
+        <service
+            android:name=".ClaustrumNotifications"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
 
         <!--

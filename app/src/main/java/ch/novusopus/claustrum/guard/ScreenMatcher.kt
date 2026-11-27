@@ -10,7 +10,7 @@ data class WindowSnapshot(
     val className: String?,
     /** Window title and the state-change event's text. */
     val titles: List<String>,
-    /** View ID → the texts of the nodes with that ID. */
+    /** View ID → the texts of the nodes with that ID (nodes visible to the user only). */
     val ids: Map<String, List<String>>,
     /** Every text and content description on screen (bounded). */
     val texts: List<String>,
@@ -22,12 +22,16 @@ object ScreenMatcher {
      * The guarded screen [window] shows, or null. Always-allowed screens win,
      * so a broad title can never close Wi-Fi, Bluetooth or VPN.
      */
-    fun guarded(window: WindowSnapshot, self: String, adminActive: Boolean): Screen? {
+    fun guarded(window: WindowSnapshot, self: String, holds: (Precondition) -> Boolean): Screen? {
         if (DetectionRules.ALWAYS_ALLOWED.any { matches(it, window, self) }) return null
         return DetectionRules.GUARDED.firstOrNull { rule ->
-            (rule.onlyWhile == Precondition.ALWAYS || adminActive) && matches(rule, window, self)
+            (rule.onlyWhile == Precondition.ALWAYS || holds(rule.onlyWhile)) && matches(rule, window, self)
         }?.screen
     }
+
+    /** Phase A's rules only, with or without device admin (none of the extras). */
+    fun guarded(window: WindowSnapshot, self: String, adminActive: Boolean): Screen? =
+        guarded(window, self) { it == Precondition.ADMIN_ACTIVE && adminActive }
 
     /** For the Inspector: every rule [window] matches, allowed ones included. */
     fun allMatches(window: WindowSnapshot, self: String): List<Screen> =
@@ -35,11 +39,13 @@ object ScreenMatcher {
 
     fun matches(rule: ScreenRule, window: WindowSnapshot, self: String): Boolean {
         if (window.pkg !in rule.packages) return false
+        if (rule.anyScreen) return true
         val hit = (window.className != null && window.className in rule.classes) ||
             rule.ids.any { hasId(window, it) } ||
             rule.idTexts.any { (id, text) -> textsOf(window, id).any { same(it, resolve(text, self)) } } ||
             rule.titles.any { title -> window.titles.any { same(it, resolve(title, self)) } } ||
-            rule.textContains.any { part -> window.texts.any { it.contains(part, ignoreCase = true) } }
+            rule.textContains.any { part -> window.texts.any { it.contains(part, ignoreCase = true) } } ||
+            rule.exactTexts.any { exact -> window.texts.any { same(it, exact) } }
         return hit && rule.alsoTexts.all { needed -> window.texts.any { mentions(it, resolve(needed, self)) } }
     }
 
@@ -60,9 +66,9 @@ object ScreenMatcher {
         }
     }
 
-    /** The address bar text of a known browser, for the Inspector (Phase B: website blocking). */
+    /** The address bar text of a known browser in a full snapshot (the guard itself reads just the bar). */
     fun urlBar(window: WindowSnapshot): String? {
-        val browser = DetectionRules.BROWSERS.firstOrNull { window.pkg in it.packages } ?: return null
+        val browser = DetectionRules.browser(window.pkg) ?: return null
         return browser.urlBarIds.firstNotNullOfOrNull { id -> textsOf(window, id).firstOrNull { it.isNotBlank() } }
     }
 

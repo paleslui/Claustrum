@@ -111,4 +111,96 @@ class ScreenMatcherTest {
         assertNull(ScreenMatcher.urlBar(window(pkg = "com.example.notes", ids = mapOf("x:id/url_bar" to listOf("a")))))
         assertTrue("app.vanadium.browser" in DetectionRules.WATCHED)
     }
+
+    // Phase B
+
+    private fun with(vararg on: Precondition) = { p: Precondition -> p in on }
+    private fun guardedWith(w: WindowSnapshot, vararg on: Precondition) = ScreenMatcher.guarded(w, self, with(*on))
+    private val installer = DetectionRules.INSTALLERS.first()
+
+    @Test
+    fun installPromptOnlyWithTheExtraAndNotForUpdates() {
+        val prompt = window(pkg = installer, texts = listOf("Signal", "Möchtest du diese App installieren?"))
+        assertEquals(Screen.INSTALL_PROMPT, guardedWith(prompt, Precondition.NO_INSTALL))
+        assertNull(guardedWith(prompt))
+        val update = window(pkg = installer, texts = listOf("Signal", "Do you want to update this app?"))
+        assertNull(guardedWith(update, Precondition.NO_INSTALL))
+    }
+
+    @Test
+    fun storeInstallButtonsButNotUpdateOrInstalled() {
+        val page = window(pkg = "com.aurora.store", texts = listOf("Signal", "Install"))
+        assertEquals(Screen.STORE_INSTALL, guardedWith(page, Precondition.NO_INSTALL))
+        assertNull(guardedWith(window(pkg = "com.aurora.store", texts = listOf("Signal", "Update", "Installed")), Precondition.NO_INSTALL))
+        assertNull(guardedWith(window(pkg = "app.grapheneos.apps", texts = listOf("Vanadium", "Öffnen")), Precondition.NO_INSTALL))
+        assertEquals(Screen.STORE_INSTALL, guardedWith(window(pkg = "app.grapheneos.apps", texts = listOf("Installieren")), Precondition.NO_INSTALL))
+    }
+
+    @Test
+    fun uninstallAnyAppWithTheExtra() {
+        val other = window(pkg = installer, texts = listOf("Signal", "Do you want to uninstall this app?"))
+        assertNull(guardedWith(other))
+        assertEquals(Screen.UNINSTALL_ANY, guardedWith(other, Precondition.NO_UNINSTALL))
+        val mine = window(pkg = installer, texts = listOf("Claustrum", "Möchtest du diese App deinstallieren?"))
+        assertEquals("Claustrum's own is guarded anyway", Screen.UNINSTALL_SELF, guardedWith(mine))
+    }
+
+    @Test
+    fun recentsByItsActivityOrItsVisibleButtons() {
+        val launcher = "com.android.launcher3"
+        val overview = window(pkg = launcher, ids = mapOf("$launcher:id/clear_all" to listOf("Alle löschen")))
+        assertEquals(Screen.RECENTS, guardedWith(overview, Precondition.NO_RECENTS))
+        assertNull(guardedWith(overview))
+        assertEquals(Screen.RECENTS, guardedWith(window(pkg = launcher, className = "com.android.quickstep.RecentsActivity"), Precondition.NO_RECENTS))
+        assertNull("the home screen", guardedWith(window(pkg = launcher, ids = mapOf("$launcher:id/workspace" to emptyList())), Precondition.NO_RECENTS))
+    }
+
+    @Test
+    fun allOfSettingsExceptTheAlwaysAllowedPages() {
+        val display = window(titles = listOf("Display"), texts = listOf("Helligkeit"))
+        assertNull(guardedWith(display))
+        assertEquals(Screen.SETTINGS_ALL, guardedWith(display, Precondition.NO_SETTINGS))
+        assertEquals(Screen.SETTINGS_ALL, guardedWith(window(), Precondition.NO_SETTINGS))
+        for (open in listOf("WLAN", "Bluetooth", "VPN", "Netzwerk & Internet", "Network & internet", "Internet")) {
+            assertNull(open, guardedWith(window(titles = listOf(open)), Precondition.NO_SETTINGS))
+        }
+        assertEquals("a specific rule still names the screen", Screen.PRIVATE_DNS,
+            guardedWith(window(titles = listOf("Privates DNS")), Precondition.NO_SETTINGS))
+    }
+
+    @Test
+    fun notificationAccessOnlyWhileClaustrumHasIt() {
+        val list = window(titles = listOf("Zugriff auf Benachrichtigungen"))
+        assertEquals(Screen.NOTIFICATION_ACCESS, guardedWith(list, Precondition.LISTENER_ENABLED))
+        assertNull("the way to switch it on", guardedWith(list))
+        val page = window(texts = listOf("Claustrum", "Benachrichtigungszugriff zulassen"))
+        assertEquals(Screen.NOTIFICATION_ACCESS_SELF, guardedWith(page, Precondition.LISTENER_ENABLED))
+        assertNull(guardedWith(window(texts = listOf("Signal", "Benachrichtigungszugriff zulassen")), Precondition.LISTENER_ENABLED))
+    }
+
+    @Test
+    fun locationPermissionPageOnlyOnceAllowedAllTheTime() {
+        val page = window(pkg = DetectionRules.PERMISSION_CONTROLLERS.first(), texts = listOf("Claustrum", "Standortzugriff für diese App"))
+        assertEquals(Screen.PERMISSION_SELF, guardedWith(page, Precondition.LOCATION_GRANTED))
+        assertNull("the way to allow it", guardedWith(page))
+    }
+
+    @Test
+    fun guardPackagesFollowTheExtras() {
+        val none = DetectionRules.guardPackages { false }
+        assertTrue(settings in none)
+        assertTrue(installer in none)
+        assertFalse("the launcher only for Recents", "com.android.launcher3" in none)
+        assertFalse("stores only for installs", "com.aurora.store" in none)
+        val all = DetectionRules.guardPackages { true }
+        assertTrue("com.android.launcher3" in all)
+        assertTrue("com.aurora.store" in all)
+    }
+
+    @Test
+    fun browsersAreKnownByPackage() {
+        assertEquals("Vanadium", DetectionRules.browser("app.vanadium.browser")?.name)
+        assertEquals("Firefox", DetectionRules.browser("org.mozilla.fennec_fdroid")?.name)
+        assertNull(DetectionRules.browser("com.duckduckgo.mobile.android"))
+    }
 }

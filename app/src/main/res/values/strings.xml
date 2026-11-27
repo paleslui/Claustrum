@@ -4,7 +4,7 @@
     <string name="app_name">Claustrum</string>
 
     <!-- The guard (accessibility service) -->
-    <string name="guard_description">Claustrum sieht, welche App vorne ist, und zählt ihre Nutzung. Solange Claustrum gesperrt ist, sperrt es Apps nach deinen Zeitplänen und hält geschützte Einstellungen zu. Fensterinhalte liest es nur in den Einstellungen, im Paketinstaller und in der Berechtigungsverwaltung. Nichts verlässt das Gerät.</string>
+    <string name="guard_description">Claustrum sieht, welche App vorne ist, und zählt ihre Nutzung. Solange Claustrum gesperrt ist, sperrt es Apps und Websites nach deinen Zeitplänen und hält geschützte Einstellungen zu. Fensterinhalte liest es nur in den Einstellungen, im Paketinstaller und in der Berechtigungsverwaltung, in unterstützten Browsern nur die Adressleiste (und für Stichwörter den Seitentitel), und je nach strengem Modus in App-Stores und in der Übersicht. Gespeichert werden nur Zeiten und Zahlen der Apps und der Websites deiner Zeitpläne. Nichts verlässt das Gerät.</string>
     <string name="guard_toast">Gesperrt – Code nötig</string>
     <string name="admin_explanation">Solange Claustrum Geräteadministrator ist, lässt es sich nicht deinstallieren. Deaktivieren geht nur, solange Claustrum entsperrt ist.</string>
     <string name="admin_disable_warning">Ohne Geräteadministrator lässt sich Claustrum deinstallieren.</string>
@@ -21,6 +21,7 @@
     <string name="block_title">%1$s ist gesperrt</string>
     <string name="block_home">Zum Startbildschirm</string>
     <string name="block_free_at">Wieder frei ab %1$s</string>
+    <string name="block_this_page">Diese Seite</string>
     <string name="reason_allowlist">Nur erlaubte Apps</string>
     <string name="reason_always">Dauerhaft gesperrt</string>
     <string name="reason_quick_until">Schnellsperre bis %1$s</string>
@@ -76,6 +77,11 @@
     <string name="health_secure_ok">Erteilt: Claustrum stellt Private DNS selbst zurück.</string>
     <string name="health_exact">Exakte Alarme</string>
     <string name="health_exact_explain">Damit die Sperre nach 20 Minuten pünktlich zurückkommt.</string>
+    <string name="health_listener">Benachrichtigungszugriff</string>
+    <string name="health_listener_explain">Nur nötig, wenn ein Zeitplan Benachrichtigungen sperrt: Claustrum blendet sie dann aus. Gespeichert wird nur, wie viele es pro App waren.</string>
+    <string name="health_location">Standort „Immer erlauben“</string>
+    <string name="health_location_explain">Nur nötig für Orts- und WLAN-Bedingungen. „Immer erlauben“, weil Claustrum im Hintergrund prüft; der Standort muss eingeschaltet sein (auch für WLAN-Namen). Nur Android selbst ermittelt ihn, Claustrum fragt keinen Server.</string>
+    <string name="health_needed">nötig für einen Zeitplan</string>
     <string name="health_open">Öffnen</string>
     <string name="health_allow">Erlauben</string>
     <string name="health_activate">Aktivieren</string>

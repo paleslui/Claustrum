@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import android.telecom.TelecomManager
@@ -37,14 +38,29 @@ object Apps {
 
     @Volatile private var launchable: Set<String>? = null
     @Volatile private var neverBlock: Set<String>? = null
+    @Volatile private var browsers: Set<String>? = null
     @Volatile private var readAt = 0L
 
     fun invalidate() {
         launchable = null
         neverBlock = null
+        browsers = null
     }
 
-    fun targets(context: Context) = Targets(launchable(context), neverBlock(context))
+    fun targets(context: Context) = Targets(launchable(context), neverBlock(context), unsupportedBrowsers(context))
+
+    /** Every app that opens any web address: a browser. */
+    fun browsers(context: Context): Set<String> {
+        fresh()
+        return browsers ?: query(
+            context,
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://example.invalid/")).addCategory(Intent.CATEGORY_BROWSABLE),
+        ).also { browsers = it; readAt = SystemClock.elapsedRealtime() }
+    }
+
+    /** Browsers whose address bar Claustrum can't read ([DetectionRules.BROWSERS] lists the ones it can). */
+    fun unsupportedBrowsers(context: Context): Set<String> =
+        browsers(context) - DetectionRules.BROWSER_PACKAGES - neverBlock(context)
 
     /** Apps with a launcher icon. */
     fun launchable(context: Context): Set<String> {

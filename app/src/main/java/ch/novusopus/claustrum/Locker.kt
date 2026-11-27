@@ -21,6 +21,7 @@ import ch.novusopus.claustrum.guard.Health
 import ch.novusopus.claustrum.guard.Notifier
 import ch.novusopus.claustrum.guard.RulesStore
 import ch.novusopus.claustrum.guard.SecureSettings
+import ch.novusopus.claustrum.guard.Signals
 import ch.novusopus.claustrum.guard.Usage
 import java.time.ZonedDateTime
 import java.util.concurrent.Executors
@@ -418,7 +419,7 @@ object Locker {
             exactAlarms = context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(),
             health = Health.check(context),
             rules = rules,
-            blocking = rules.schedules.filter { Engine.isBlocking(it, now, usage, targets) },
+            blocking = Signals.current().let { env -> rules.schedules.filter { Engine.isBlocking(it, now, usage, targets, env) } },
             quickBlock = rules.quickBlock?.takeIf { it.isActive(System.currentTimeMillis()) },
         )
     }

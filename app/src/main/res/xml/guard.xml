@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     The guard's configuration. Window changes say which app is in front;
-    content changes matter only in Settings, the package installer and the
-    permission controller (and, for the Inspector, browsers); the service
+    content changes matter only in Settings, the package installer, the
+    permission controller, the supported browsers (address bar) and, with
+    Strict Mode's extras, app stores and the launcher's Recents; the service
     ignores the rest. View IDs and all windows are needed to recognise the
-    protected screens (DetectionRules).
+    protected screens and the address bars (DetectionRules).
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged|typeWindowContentChanged"

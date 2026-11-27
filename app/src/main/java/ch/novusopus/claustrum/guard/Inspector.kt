@@ -9,7 +9,7 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Debug builds only: logs package, class, titles, address bar, view IDs and
- * texts of every window the guard sees, for calibrating [DetectionRules]
+ * texts of every window the guard sees, and what it reads in browsers (address, host, title), for calibrating [DetectionRules]
  * on the phone. To logcat (`adb logcat -s ClaustrumInspector`) and to a
  * short in-memory list shown in the app. Nothing is written to disk.
  */
@@ -51,10 +51,20 @@ object Inspector {
         }
     }
 
+    @Volatile private var lastLine: String? = null
+
+    /** Logs [line] unless it's the same as the last one logged this way (a browser read twice a second). */
+    fun logChanged(line: String) {
+        if (line == lastLine) return
+        lastLine = line
+        log(line)
+    }
+
     fun lines(): List<String> = synchronized(lines) { lines.toList() }
 
     fun clear() {
         synchronized(lines) { lines.clear() }
         lastSignature = null
+        lastLine = null
     }
 }
