@@ -1,70 +1,75 @@
 package ch.novusopus.claustrum.guard
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
-import android.util.Log
-import ch.novusopus.claustrum.Store
+import ch.novusopus.claustrum.Locker
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Debug builds only: logs package, class, titles, address bar, view IDs and
- * texts of every window the guard sees, and what it reads in browsers (address, host, title), for calibrating [DetectionRules]
- * on the phone. To logcat (`adb logcat -s ClaustrumInspector`) and to a
- * short in-memory list shown in the app. Nothing is written to disk.
+ * For calibrating [DetectionRules] on the phone, in either build: while on,
+ * the guard notes package, class, titles, address bar and view IDs of every
+ * window it sees, and what it reads in browsers, in a list of the last
+ * [InspectorLog.KEEP] entries shown in the app (main screen › Inspector,
+ * with "Kopieren").
+ *
+ * Switched on only while Claustrum is unlocked; it goes off at the relock
+ * ([Locker.lock]), or at the first look after the window closed without one,
+ * and with the process. The list lives in memory only, never on disk or in
+ * logcat, and is dropped the moment it goes off. Not even the switch is stored.
  */
 object Inspector {
-    const val TAG = "ClaustrumInspector"
-    private const val KEEP = 300
-    private val lines = ArrayDeque<String>()
+    private val log = InspectorLog()
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
-    @Volatile private var lastSignature: String? = null
+    // Read and written under the log's lock, so no entry can slip in after [stop] emptied it.
+    @Volatile private var on = false
 
-    fun available(context: Context) = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    val isOn: Boolean get() = on
 
-    fun enabled(context: Context) = available(context) && Store(context).inspector
-
-    /** Logs [window] if it looks different from the last one logged. */
-    fun window(window: WindowSnapshot, self: String, verdict: String?) {
-        val url = ScreenMatcher.urlBar(window)
-        val matches = ScreenMatcher.allMatches(window, self)
-        val signature = listOf(window.pkg, window.className, window.titles, url, matches, verdict).toString()
-        if (signature == lastSignature) return
-        lastSignature = signature
-        log(buildString {
-            append("pkg=").append(window.pkg)
-            append(" class=").append(window.className)
-            append(" titles=").append(window.titles)
-            if (url != null) append(" url=").append(url)
-            if (matches.isNotEmpty()) append(" rules=").append(matches)
-            if (verdict != null) append(" → ").append(verdict)
-            append("\n  ids=").append(window.ids.keys.sorted().take(40))
-            append("\n  texts=").append(window.texts.take(25))
-        })
+    /** Switches it on, if Claustrum is unlocked (or not set up) right now. */
+    fun start(context: Context): Boolean {
+        if (Locker.isLocked(context)) return false
+        synchronized(log) { on = true }
+        return true
     }
 
-    fun log(line: String) {
-        Log.i(TAG, line)
-        synchronized(lines) {
-            lines.addFirst("${LocalTime.now().format(clock)} $line")
-            while (lines.size > KEEP) lines.removeLast()
+    /** Off, and everything noted is gone. */
+    fun stop() {
+        synchronized(log) {
+            on = false
+            log.clear()
         }
     }
 
-    @Volatile private var lastLine: String? = null
-
-    /** Logs [line] unless it's the same as the last one logged this way (a browser read twice a second). */
-    fun logChanged(line: String) {
-        if (line == lastLine) return
-        lastLine = line
-        log(line)
+    /** On, and Claustrum still unlocked. Found locked (the relock hasn't run yet): off. */
+    fun enabled(context: Context): Boolean {
+        if (!on) return false
+        if (!Locker.isLocked(context)) return true
+        stop()
+        return false
     }
 
-    fun lines(): List<String> = synchronized(lines) { lines.toList() }
+    /** The guard starts a look at the screen. */
+    fun beginLook() = noting { log.beginLook() }
 
-    fun clear() {
-        synchronized(lines) { lines.clear() }
-        lastSignature = null
-        lastLine = null
+    fun window(window: WindowSnapshot, self: String, verdict: String?) {
+        val url = ScreenMatcher.urlBar(window)
+        val matches = ScreenMatcher.allMatches(window, self)
+        noting { log.window(window, url, matches, verdict, now()) }
     }
+
+    /** Notes [line] unless it's the same as the last such line (a browser is read twice a second). */
+    fun changed(line: String) = noting { log.changed(line, now()) }
+
+    fun lines(): List<String> = synchronized(log) { log.lines() }
+
+    val version: Long get() = synchronized(log) { log.version }
+
+    /** Empties the list; stays on. */
+    fun clear() = synchronized(log) { log.clear() }
+
+    private inline fun noting(block: () -> Unit) {
+        synchronized(log) { if (on) block() }
+    }
+
+    private fun now() = LocalTime.now().format(clock)
 }

@@ -354,22 +354,27 @@ class ClaustrumGuard : AccessibilityService() {
         val nowMs = elapsed()
         val locked = Locker.isLocked(this, store)
         val inspecting = Inspector.enabled(this)
+        if (inspecting) Inspector.beginLook()
         val rules = RulesStore.get(this)
 
         var sawRecents = false
         if (locked || inspecting) {
             var preconditions: Preconditions? = null
             for (win in wins) {
-                val guarded = locked && win.pkg in guardPackages
+                val watched = win.pkg in guardPackages
+                val guarded = locked && watched
                 if (!inspecting && !guarded) continue
                 val snapshot = snapshot(win)
-                val screen = if (guarded) {
+                // Unlocked, for the Inspector: what the guard would do once locked.
+                val match = if (watched) {
                     val p = preconditions ?: Preconditions(rules.activeExtras).also { preconditions = it }
                     ScreenMatcher.guarded(snapshot, self) { p.holds(it) }
                 } else {
                     null
                 }
-                if (inspecting) Inspector.window(snapshot, self, screen?.let { "gesperrt: ${it.label}" })
+                // Not Claustrum's own screens: the Inspector's would show up every time its list is read.
+                if (inspecting && win.pkg != packageName) Inspector.window(snapshot, self, match?.let { "wäre gesperrt: ${it.label}" })
+                val screen = match.takeIf { guarded }
                 if (screen == Screen.RECENTS) sawRecents = true
                 if (screen != null && bounce(screen)) return
             }
@@ -476,11 +481,11 @@ class ClaustrumGuard : AccessibilityService() {
         if (read != null) {
             lastPage = read
             lastPagePkg = win.pkg
-            if (inspecting) Inspector.logChanged("${browser.name}: Adresse=${read.url} host=${read.host} Titel=${read.title}")
+            if (inspecting) Inspector.changed("${browser.name}: Adresse=${read.url} host=${read.host} Titel=${read.title}")
             return read
         }
         lastPage?.let { return it }
-        if (inspecting) Inspector.logChanged("${browser.name}: keine Adressleiste")
+        if (inspecting) Inspector.changed("${browser.name}: keine Adressleiste")
         val settling = nowMs - pageFrontSince < BAR_GRACE_MS
         // Look again once the grace is over, whether or not the page changes meanwhile.
         if (settling) evaluateSoon(BAR_GRACE_MS - (nowMs - pageFrontSince) + 50)
@@ -613,7 +618,6 @@ class ClaustrumGuard : AccessibilityService() {
             toastAt = nowMs
             Toast.makeText(this, R.string.guard_toast, Toast.LENGTH_SHORT).show()
         }
-        if (Inspector.enabled(this)) Inspector.log("zurück + Startbildschirm: ${screen.label}")
         return true
     }
 
@@ -632,7 +636,6 @@ class ClaustrumGuard : AccessibilityService() {
         if (recentsStuck < LOOP_BOUNCES) return false
         recentsStuck = 0
         recentsPausedUntil = nowMs + LOOP_PAUSE_MS
-        if (Inspector.enabled(this)) Inspector.log("Übersicht: erkannt, wo keine ist (Schleife) – 30 s Pause")
         return true
     }
 
@@ -681,7 +684,6 @@ class ClaustrumGuard : AccessibilityService() {
         } else {
             show.run()
         }
-        if (Inspector.enabled(this)) Inspector.log("gesperrt: $key — ${lines.joinToString(" | ")}")
     }
 
     /** A blocked page: counted under its site, or the keyword that caught it. */

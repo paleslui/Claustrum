@@ -28,9 +28,9 @@ package ch.novusopus.claustrum.guard
  * stands for Claustrum's own name ("Claustrum", or "Claustrum Debug").
  *
  * Android versions and GrapheneOS releases move these around. Calibrate on
- * the phone with the Inspector (debug build › Einstellungen › Inspector):
- * it logs package, class, titles, view IDs and texts of every window to
- * logcat (tag ClaustrumInspector) and shows them in the app.
+ * the phone with the Inspector (unlocked, main screen › Inspector):
+ * it lists package, class, titles, address bar and view IDs of every window
+ * and which rules match, to copy from the app.
  */
 
 /** Placeholder for Claustrum's own label in titles and texts. */

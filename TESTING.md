@@ -12,7 +12,7 @@ adb shell settings get global private_dns_specifier     # your <id>.dns.nextdns.
 adb shell settings get secure enabled_accessibility_services   # contains ch.novusopus.claustrum/…ClaustrumGuard
 adb shell dumpsys package ch.novusopus.claustrum | grep WRITE_SECURE_SETTINGS   # granted=true (optional)
 adb shell dumpsys device_policy | grep -A3 "Admin (" | grep claustrum           # device admin active
-adb logcat -s Claustrum ClaustrumInspector
+adb logcat -s Claustrum
 adb shell cmd notification allow_listener ch.novusopus.claustrum/ch.novusopus.claustrum.ClaustrumNotifications   # notification access, if Settings won't
 adb shell dumpsys location | grep -i claustrum         # location requests while a place condition exists
 ```
@@ -73,9 +73,9 @@ reopened via Recents (it must not get stuck bouncing).
 - [ ] Phone/dialer, emergency information (lock screen › Emergency), the
       launcher and Recents always work.
 
-If a screen isn't recognised: install the debug build, switch the
-Inspector on, open that screen, and note the logged `pkg`, `class`,
-`titles` and `ids`. They go into `DetectionRules.kt`.
+If a screen isn't recognised: unlock, main screen › Inspector › on, open
+that screen, back to the Inspector › Kopieren. The entry's `pkg`, `class`,
+`titles` and `ids` go into `DetectionRules.kt` (see B9).
 
 ## 2. Private DNS
 
@@ -256,9 +256,9 @@ Test schedule "Web", Always, no apps, websites `example.com` and
 - [ ] A page whose **title** contains "Casino" (search for one, open a
       result): blocked.
 - [ ] The same in Brave, and in a Firefox-family browser if installed.
-      If one isn't caught: debug build, Inspector on, open the page, and look
-      for the browser's line `Adresse=… host=… Titel=…`. No line at all: the
-      address bar's view ID is wrong (see the window's `ids`).
+      If one isn't caught: unlock, Inspector on, open the page, and look
+      for the browser's line `Adresse=… host=… Titel=…`. `keine Adressleiste`
+      instead: the address bar's view ID is wrong (see the window's `ids`).
 - [ ] Scroll a page down until the address bar hides, then follow a link to
       example.com: still blocked.
 - [ ] **Andere Browser sperren** on, with a browser installed that isn't
@@ -323,8 +323,10 @@ Main screen › "Extras des strengen Modus". Switch each on while locked
 - [ ] **Deinstallieren sperren**: uninstalling any app (long-press › App info
       › Uninstall, or drag to Uninstall) bounces.
 - [ ] **Übersicht sperren**: the Recents gesture/button bounces to the home
-      screen. The home screen itself never bounces (if it does: Inspector,
-      note the launcher's `ids`; the loop breaker stops it within 10 s).
+      screen. The home screen itself never bounces (if it does: unlock,
+      Inspector on, and compare the launcher's `ids` on the home screen and
+      in Recents; only Recents should show `wäre gesperrt: Übersicht`. The
+      loop breaker stops a bounce loop within 10 s).
 - [ ] **Ganze Einstellungen sperren**: Settings from the launcher bounces;
       quick settings › long-press Wi-Fi opens the Internet page, and
       Bluetooth, VPN and Network & internet stay open.
@@ -386,6 +388,23 @@ Refused while locked:
       filled in (installed social apps and their websites; for Nacht the
       alarm clock as allowed). Nothing is saved until "Speichern"; Back
       discards it.
+
+## B9. Inspector (release build)
+- [ ] Locked: main screen › Inspector. The switch is greyed out: "Nur
+      einschaltbar, solange Claustrum entsperrt ist."
+- [ ] Unlock, switch it on. The main screen's button reads "Inspector (an)".
+- [ ] Settings › Network & internet › Private DNS, then back to the Inspector: an
+      entry `pkg=com.android.settings`, `rules=[PRIVATE_DNS] → wäre gesperrt:
+      Private DNS`, with `ids` grouped by prefix. No other texts from the
+      screen.
+- [ ] Open a page in Vanadium: a line `Vanadium: Adresse=… host=… Titel=…`.
+- [ ] Kopieren, paste into a note: the same list.
+- [ ] Main screen › Sperren, then the Inspector: switch off, "Aus. Nichts
+      protokolliert."; the main screen's button reads "Inspector" again.
+- [ ] On again (unlocked), then let the unlock window run out without
+      opening Claustrum. Afterwards it is off and empty.
+- [ ] On, then off: the list is empty at once. On, then reboot: off.
+- [ ] `adb logcat | grep -i inspector` while it's on: nothing.
 
 ## 11. Update in place
 

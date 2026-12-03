@@ -23,6 +23,7 @@ import ch.novusopus.claustrum.block.StrictExtras
 import ch.novusopus.claustrum.guard.BlockText
 import ch.novusopus.claustrum.guard.Apps
 import ch.novusopus.claustrum.guard.Health
+import ch.novusopus.claustrum.guard.Inspector
 import ch.novusopus.claustrum.guard.Notifier
 import ch.novusopus.claustrum.guard.RulesStore
 import ch.novusopus.claustrum.guard.SecureSettings
@@ -204,6 +205,8 @@ object Locker {
     }
 
     fun lock(context: Context) {
+        // Calibrating ends with the unlock window: off, and what it noted is gone.
+        Inspector.stop()
         val store = Store(context)
         val host = store.host ?: return
         if (isDeviceOwner(context)) Owner.lock(context, store, host) else lockGuarded(context, store, host)
@@ -491,6 +494,7 @@ object Locker {
         RulesStore.clear(context)
         Usage.get(context).clear()
         Notifier.cancelGuardOff(context)
+        Inspector.stop()
         return Removal.Removed
     }
 

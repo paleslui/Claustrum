@@ -230,18 +230,26 @@ How each screen is recognised (package and class first, then view IDs, then
 German and English titles) is in **one commented file**,
 [`DetectionRules.kt`](app/src/main/java/ch/novusopus/claustrum/guard/DetectionRules.kt).
 Android versions and GrapheneOS releases move things around. Calibrate with the
-**Inspector**: in the **debug build**, main screen › "Inspector (Debug)" ›
-"Fenster protokollieren". It logs package, class, titles, view IDs, texts,
-and what the guard reads in browsers (address, host, title), in the app and
-to logcat:
+**Inspector**, on the phone, in the release build too (no cable, no debug
+build): unlock Claustrum, main screen › "Inspector" › "Fenster protokollieren".
+While it's on, the guard notes the last 200 windows it sees: package, class,
+titles, address bar, the rules that match and what the guard would do once
+locked ("wäre gesperrt: …"), and the view IDs grouped by prefix. It also notes
+what it reads in browsers (address, host, title). "Kopieren" puts the list on
+the clipboard. A window is noted again only when it changed. Other texts on
+screen are not noted.
 
-```bash
-adb logcat -s ClaustrumInspector
-```
+- **Only while unlocked:** it can be switched on only while Claustrum is
+  unlocked. It goes off by itself when Claustrum locks again: "Sperren", the
+  unlock window running out, a reboot. Off is always allowed.
+- **Memory only:** the list never goes to disk or logcat, and is dropped the
+  moment the Inspector goes off. Not even the switch is stored. What you
+  copied stays on the clipboard until something else replaces it.
 
 The debug build installs as a separate app (`ch.novusopus.claustrum.debug`)
 and needs its own accessibility switch. As long as it isn't set up (no code),
-it guards nothing and only logs.
+it counts as unlocked and guards nothing, so its Inspector can be switched on
+at any time.
 
 ## Setup (Guard mode)
 
@@ -323,7 +331,7 @@ Unchanged from stage 1:
 
 | Permission | Why |
 |---|---|
-| Accessibility service (`BIND_ACCESSIBILITY_SERVICE`, switched on by you) | Which app is in front; recognising the protected screens; the browsers' address bars. It reads window contents only in Settings, the package installer and the permission controller, the supported browsers' address bar (and page title, for keywords), and with Strict Mode's extras the app stores and the launcher's Recents (with the Inspector on in the debug build, everywhere) |
+| Accessibility service (`BIND_ACCESSIBILITY_SERVICE`, switched on by you) | Which app is in front; recognising the protected screens; the browsers' address bars. It reads window contents only in Settings, the package installer and the permission controller, the supported browsers' address bar (and page title, for keywords), and with Strict Mode's extras the app stores and the launcher's Recents (with the Inspector on, which is possible only while unlocked, everywhere) |
 | Notification listener (`BIND_NOTIFICATION_LISTENER_SERVICE`, notification access granted by you) | Hiding notifications. Keeps only counts |
 | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION` (asked for only when a place or Wi-Fi condition is added) | Place conditions; Wi-Fi names (Android shows them only with location). Android's own providers; the fix stays in memory |
 | `ACCESS_WIFI_STATE` | Wi-Fi conditions |
@@ -358,8 +366,7 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradle
 
 - Release builds are signed with **Claustrum's own key**; see
   [Release key](#release-key).
-- The debug build installs as a **separate app** (`ch.novusopus.claustrum.debug`),
-  with the Inspector.
+- The debug build installs as a **separate app** (`ch.novusopus.claustrum.debug`).
 - Toolchain: AGP 9.4.1 (built-in Kotlin), Gradle 9.8.2, compileSdk/targetSdk 37,
   minSdk 33, no AndroidX. Unit tests use `org.json` from Maven (on the phone
   it's part of Android).
@@ -369,7 +376,7 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradle
 | Where | What |
 |---|---|
 | `block/` | Pure Kotlin, unit-tested: the model (`Schedule`, `Condition`, `QuickBlock`, `StrictExtras`, `Rules`), `Engine` (is this app, page or notification blocked, why, until when), `Strictness`, `Friction` (when the code may unlock), `Sites` (domains, keywords), `Geo`, `TimeRules`/`Periods` (windows, midnight, DST), `UsageTracker`, `RulesJson`, `Templates` |
-| `guard/` | `DetectionRules` (the one rules file) and `ScreenMatcher` (tested), `RulesStore` (storage + Strict Mode's gate), `Usage` (SQLite counters and statistics), `Signals` (location, Wi-Fi), `SecureSettings`, `Health`, `Apps` (never-blockable list, browsers), `Inspector`, `Notifier`, `BlockText` |
+| `guard/` | `DetectionRules` (the one rules file) and `ScreenMatcher` (tested), `RulesStore` (storage + Strict Mode's gate), `Usage` (SQLite counters and statistics), `Signals` (location, Wi-Fi), `SecureSettings`, `Health`, `Apps` (never-blockable list, browsers), `Inspector` (its list, `InspectorLog`, tested), `Notifier`, `BlockText` |
 | `ClaustrumGuard`, `ClaustrumNotifications` | The accessibility service; the notification listener |
 | `Locker`, `Owner` | The lock state machine (with the unlock friction); device-owner specifics |
 | `ui/`, `widget/`, `MainActivity`, `BlockActivity` | Screens; the two widgets |

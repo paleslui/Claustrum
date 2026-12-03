@@ -181,7 +181,6 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.navStrict).setOnClickListener { startActivity(Intent(this, StrictActivity::class.java)) }
         findViewById<Button>(R.id.navStats).setOnClickListener { startActivity(Intent(this, StatsActivity::class.java)) }
         navInspector.setOnClickListener { startActivity(Intent(this, InspectorActivity::class.java)) }
-        navInspector.visibility = if (Inspector.available(this)) View.VISIBLE else View.GONE
         unlockButton.setOnClickListener { onUnlock() }
         pendingCancel.setOnClickListener { onCancelPending() }
         relockButton.setOnClickListener { onRelock() }
@@ -265,6 +264,7 @@ class MainActivity : Activity() {
     private fun show(s: Status) {
         status = s
         statusReadAt = SystemClock.elapsedRealtime()
+        navInspector.setText(if (Inspector.isOn) R.string.nav_inspector_on else R.string.nav_inspector)
         val setUpAgain = screen == Screen.REMOVED && s.configured
         if (screen == null || setUpAgain || (screen == Screen.MAIN && !s.configured)) {
             screen = if (s.configured) Screen.MAIN else Screen.SETUP

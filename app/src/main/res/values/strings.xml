@@ -4,7 +4,7 @@
     <string name="app_name">Claustrum</string>
 
     <!-- The guard (accessibility service) -->
-    <string name="guard_description">Claustrum sieht, welche App vorne ist, und zählt ihre Nutzung. Solange Claustrum gesperrt ist, sperrt es Apps und Websites nach deinen Zeitplänen und hält geschützte Einstellungen zu. Fensterinhalte liest es nur in den Einstellungen, im Paketinstaller und in der Berechtigungsverwaltung, in unterstützten Browsern nur die Adressleiste (und für Stichwörter den Seitentitel), und je nach strengem Modus in App-Stores und in der Übersicht. Gespeichert werden nur Zeiten und Zahlen der Apps und der Websites deiner Zeitpläne. Nichts verlässt das Gerät.</string>
+    <string name="guard_description">Claustrum sieht, welche App vorne ist, und zählt ihre Nutzung. Solange Claustrum gesperrt ist, sperrt es Apps und Websites nach deinen Zeitplänen und hält geschützte Einstellungen zu. Fensterinhalte liest es nur in den Einstellungen, im Paketinstaller und in der Berechtigungsverwaltung, in unterstützten Browsern nur die Adressleiste (und für Stichwörter den Seitentitel), und je nach strengem Modus in App-Stores und in der Übersicht. Nur mit dem Inspector, den du bei entsperrtem Claustrum einschaltest, liest es bis zum nächsten Sperren alle Fenster; seine Liste bleibt im Arbeitsspeicher. Gespeichert werden nur Zeiten und Zahlen der Apps und der Websites deiner Zeitpläne. Nichts verlässt das Gerät.</string>
     <string name="guard_toast">Gesperrt – Code nötig</string>
     <string name="admin_explanation">Solange Claustrum Geräteadministrator ist, lässt es sich nicht deinstallieren. Deaktivieren geht nur, solange Claustrum entsperrt ist.</string>
     <string name="admin_disable_warning">Ohne Geräteadministrator lässt sich Claustrum deinstallieren.</string>
@@ -138,7 +138,8 @@
     <string name="nav_schedules">Zeitpläne</string>
     <string name="nav_quick">Schnellsperre</string>
     <string name="nav_health">Status &amp; Einrichtung</string>
-    <string name="nav_inspector">Inspector (Debug)</string>
+    <string name="nav_inspector">Inspector</string>
+    <string name="nav_inspector_on">Inspector (an)</string>
     <string name="strict">Strenger Modus</string>
     <string name="strict_explain">Gesperrt kannst du nur verschärfen: Apps, Zeitpläne, Zeitfenster und Wochentage hinzufügen, Limits senken, eine Schnellsperre starten oder verlängern. Lockern (entfernen, ausschalten, kürzen, Limits erhöhen, eine Bedingung hinzufügen, die Schnellsperre beenden) geht nur entsperrt.</string>
     <string name="strict_needs_code">Den strengen Modus ausschalten geht nur entsperrt.</string>
@@ -440,7 +441,11 @@
 
     <!-- Inspector -->
     <string name="inspector_switch">Fenster protokollieren</string>
-    <string name="inspector_explain">Nur im Debug-Build. Protokolliert Paket, Klasse, Titel, Adressleiste, View-IDs und Texte jedes Fensters (auch logcat, Tag ClaustrumInspector), um die Erkennungsregeln abzugleichen. Nichts wird gespeichert.</string>
+    <string name="inspector_explain">Zum Abgleichen der Erkennungsregeln: protokolliert Paket, Klasse, Titel, Adressleiste und View-IDs jedes Fensters, das die Bedienungshilfe sieht, und was sie in Browsern liest. Die letzten 200 Einträge, nur im Arbeitsspeicher. Beim Ausschalten wird alles verworfen.</string>
+    <string name="inspector_locked">Nur einschaltbar, solange Claustrum entsperrt ist.</string>
+    <string name="inspector_on">An, bis du ihn ausschaltest oder Claustrum wieder gesperrt wird.</string>
+    <string name="inspector_needs_unlock">Zuerst Claustrum entsperren.</string>
+    <string name="inspector_off">Aus. Nichts protokolliert.</string>
     <string name="inspector_copy">Kopieren</string>
     <string name="inspector_clear">Leeren</string>
     <string name="inspector_empty">Noch nichts protokolliert. Bedienungshilfe an? Dann Fenster öffnen.</string>

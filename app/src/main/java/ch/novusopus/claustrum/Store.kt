@@ -110,11 +110,6 @@ class Store(context: Context) {
             }
         }
 
-    /** Debug builds only: log every window for calibrating the detection rules. */
-    var inspector: Boolean
-        get() = prefs.getBoolean(INSPECTOR, false)
-        set(value) = edit { putBoolean(INSPECTOR, value) }
-
     fun register(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
         prefs.registerOnSharedPreferenceChangeListener(listener)
 
@@ -170,10 +165,9 @@ class Store(context: Context) {
         const val GUARD_MISSING = "guard.missing"
         const val GAP_FROM = "guard.gap.from"
         const val GAP_TO = "guard.gap.to"
-        const val INSPECTOR = "inspector"
     }
 
-    /** Keys the guard reacts to: set up or removed, the unlock window opened or closed, the Inspector switched. */
+    /** Keys the guard reacts to: set up or removed, the unlock window opened or closed. */
     fun isGuardKey(key: String?) =
-        key == null || key.startsWith(UNLOCK) || key == HASH || key == HOST || key == INSPECTOR
+        key == null || key.startsWith(UNLOCK) || key == HASH || key == HOST
 }
