@@ -20,7 +20,7 @@ It works in one of two modes:
 limit, location and Wi-Fi conditions, the Settings guard, Strict Mode and its
 extras, statistics, widgets, templates, setup and health.
 
-Native Kotlin, no AndroidX, 158 unit tests. MIT licensed. Security model and
+Native Kotlin, no AndroidX, 158 unit tests. Dual-licensed MIT or Apache-2.0. Security model and
 how to report a problem: [SECURITY.md](SECURITY.md).
 
 ## Locked and unlocked
@@ -572,4 +572,9 @@ for this mode is in git history (`TESTING.md` at v0.1.0).
 
 ## License
 
-[MIT](LICENSE)
+Dual-licensed, at your option, under either of:
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+© Luigi Palese
