@@ -2,6 +2,7 @@ package ch.novusopus.claustrum.ui
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.graphics.Typeface
 import android.os.Bundle
@@ -60,8 +61,13 @@ class InspectorActivity : Activity() {
         note = page.add(Ui.small(this, getString(R.string.inspector_locked)), topDp = 4) as TextView
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         buttons.addView(Ui.button(this, getString(R.string.inspector_copy), borderless = true) {
-            getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText("Claustrum Inspector", Inspector.lines().joinToString("\n\n")))
+            // Window titles and address-bar text: marked sensitive, so Android
+            // hides it in the clipboard preview and keyboards don't sync it.
+            val clip = ClipData.newPlainText("Claustrum Inspector", Inspector.lines().joinToString("\n\n"))
+            clip.description.extras = android.os.PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         })
         buttons.addView(Ui.button(this, getString(R.string.inspector_clear), borderless = true) {
             Inspector.clear()
