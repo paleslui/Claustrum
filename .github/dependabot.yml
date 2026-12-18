@@ -1,0 +1,10 @@
+version: 2
+updates:
+  # Keeps the pinned action SHAs in ci.yml current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  # Gradle dependencies are updated by hand: every bump needs
+  # gradle/verification-metadata.xml regenerated (see README › Build),
+  # which Dependabot can't do.

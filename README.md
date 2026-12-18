@@ -20,6 +20,9 @@ It works in one of two modes:
 limit, location and Wi-Fi conditions, the Settings guard, Strict Mode and its
 extras, statistics, widgets, templates, setup and health.
 
+Native Kotlin, no AndroidX, 158 unit tests. MIT licensed. Security model and
+how to report a problem: [SECURITY.md](SECURITY.md).
+
 ## Locked and unlocked
 
 **Locked** is the normal state. While locked:
@@ -154,7 +157,9 @@ Whatever a schedule lists: Claustrum itself, the phone app (the default one
 and the system's), emergency information and cell broadcasts, the launcher
 (home screen and Recents: the default one and the system's), the keyboard
 (the current one and the system's), the system UI, the package installer and
-permission dialogs, Proton VPN, and Settings. Any app can claim to be a
+permission dialogs, Proton VPN (another VPN app: add its package to
+`NEVER_BLOCK` in [`Apps.kt`](app/src/main/java/ch/novusopus/claustrum/guard/Apps.kt)),
+and Settings. Any app can claim to be a
 launcher or a keyboard, so other ones are blockable like any app. Settings
 isn't blocked as an app. Only the pages below are guarded, and Wi-Fi,
 Bluetooth and VPN always stay reachable.
@@ -370,6 +375,17 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradle
 - Toolchain: AGP 9.4.1 (built-in Kotlin), Gradle 9.8.2, compileSdk/targetSdk 37,
   minSdk 33, no AndroidX. Unit tests use `org.json` from Maven (on the phone
   it's part of Android).
+- **Dependency verification:** every dependency and plugin is pinned to a
+  SHA-256 in `gradle/verification-metadata.xml`, and the Gradle distribution
+  in `gradle-wrapper.properties`. A build that downloads anything else fails.
+  After changing a version on purpose, regenerate the file and review the diff
+  before committing it:
+
+  ```bash
+  ./gradlew --write-verification-metadata sha256 assembleDebug assembleRelease testDebugUnitTest lintDebug
+  ```
+- **CI** (GitHub Actions) runs the tests, lint and an unsigned release build
+  on every push, with a read-only token. It never sees the release key.
 
 ### Code layout
 
@@ -426,9 +442,10 @@ Kotlin daemon stays behind holding it.
 (in the terminal, or in a dialog if there's no terminal), and with `--build`
 also builds the first signed release. It refuses to overwrite an existing key.
 
-The certificate's SHA-256 digest, printed by every `./release.sh`:
+The certificate's SHA-256 digest, printed by every `./release.sh` (how to
+check an APK against it: [SECURITY.md](SECURITY.md#verifying-a-release-apk)):
 
-    1efb2672c20e569705005d47350f86b3df69e87e8259a0ec5810c055f32b71a8
+    4c534ff756ae14e584cb87605ded18450d2a86c5d345d327ed65f5af17cb445c
 
 ## Update
 
@@ -552,3 +569,7 @@ Einstellungen) adds the ADB block from the next lock on; after unlocking,
 switch USB debugging back on by hand. Remove gives up device ownership
 (`adb shell dpm list-owners` lists nothing afterwards). The stage-1 checklist
 for this mode is in git history (`TESTING.md` at v0.1.0).
+
+## License
+
+[MIT](LICENSE)
