@@ -2,6 +2,8 @@
 <!-- Schweizer Rechtschreibung: ss statt ß. -->
 <resources>
     <string name="app_name">Claustrum</string>
+    <!-- The home screen's title. Not app_name, which the debug build renames to "Claustrum Debug". -->
+    <string name="screen_title" translatable="false">Claustrum</string>
 
     <!-- The guard (accessibility service) -->
     <string name="guard_description">Claustrum sieht, welche App vorne ist, und zählt ihre Nutzung. Solange Claustrum gesperrt ist, sperrt es Apps und Websites nach deinen Zeitplänen und hält geschützte Einstellungen zu. Fensterinhalte liest es nur in den Einstellungen, im Paketinstaller und in der Berechtigungsverwaltung, in unterstützten Browsern nur die Adressleiste (und für Stichwörter den Seitentitel), und je nach strengem Modus in App-Stores und in der Übersicht. Nur mit dem Inspector, den du bei entsperrtem Claustrum einschaltest, liest es bis zum nächsten Sperren alle Fenster; seine Liste bleibt im Arbeitsspeicher. Gespeichert werden nur Zeiten und Zahlen der Apps und der Websites deiner Zeitpläne. Nichts verlässt das Gerät.</string>
