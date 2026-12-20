@@ -20,7 +20,7 @@ It works in one of two modes:
 limit, location and Wi-Fi conditions, the Settings guard, Strict Mode and its
 extras, statistics, widgets, templates, setup and health.
 
-Native Kotlin, no AndroidX, 158 unit tests. Dual-licensed MIT or Apache-2.0. Security model and
+Native Kotlin, no AndroidX, 158 unit tests. Licensed under AGPL-3.0. Security model and
 how to report a problem: [SECURITY.md](SECURITY.md).
 
 ## Locked and unlocked
@@ -572,9 +572,13 @@ for this mode is in git history (`TESTING.md` at v0.1.0).
 
 ## License
 
-Dual-licensed, at your option, under either of:
+Copyright © 2026 Luigi Palese.
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT license ([LICENSE-MIT](LICENSE-MIT))
+Licensed under the GNU Affero General Public License, version 3 ([LICENSE](LICENSE)).
+You may use, study and change this software. If you distribute it, or run a
+modified version as a network service, you must publish your source under the
+same license.
 
-© Luigi Palese
+Versions published before 20 December 2026 were dual-licensed MIT or Apache-2.0.
+
+For other licensing terms, write to info@novus-opus.ch.
