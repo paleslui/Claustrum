@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        true only in the debug build (src/debug/res/values/bools.xml): screens
+        can be screenshotted and recorded, and NextDNS IDs are masked, for the
+        README's pictures. The release build is always false: FLAG_SECURE on
+        every screen, hostnames in full.
+    -->
+    <bool name="screenshot_build">false</bool>
+</resources>

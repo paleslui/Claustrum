@@ -19,12 +19,29 @@ import ch.novusopus.claustrum.R
 object Ui {
     fun dp(context: Context, value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
+    /** True only in the debug build: see res/values/bools.xml. */
+    fun screenshotBuild(context: Context): Boolean = context.resources.getBoolean(R.bool.screenshot_build)
+
+    /**
+     * FLAG_SECURE: no screenshots, no screen recording, blank in Recents.
+     * Only the debug build may skip it ([screenshotBuild]), unless [always]:
+     * screens that list the phone's installed apps stay secure in every build.
+     */
+    fun secure(activity: Activity, always: Boolean = false) {
+        if (always || !screenshotBuild(activity)) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    /** A hostname as shown on screen: in full, or with the NextDNS ID masked in the debug build. */
+    fun host(context: Context, host: String?): String? =
+        if (host == null || !screenshotBuild(context)) host
+        else host.replace(Regex("^[^.]+(?=\\.dns\\.nextdns\\.io$)"), "••••••")
+
     /**
      * A scrolling page with a title, kept clear of the system bars and the
      * keyboard. FLAG_SECURE like every Claustrum screen. Returns the column to fill.
      */
     fun page(activity: Activity, title: CharSequence): LinearLayout {
-        activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        secure(activity)
         val pad = dp(activity, 24)
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL

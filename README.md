@@ -372,6 +372,9 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradle
 - Release builds are signed with **Claustrum's own key**; see
   [Release key](#release-key).
 - The debug build installs as a **separate app** (`ch.novusopus.claustrum.debug`).
+  It's the one for screenshots: its screens don't set `FLAG_SECURE`, and
+  NextDNS IDs show as `••••••.dns.nextdns.io`. The app picker stays secure
+  even there. Never use it as the real lock.
 - Toolchain: AGP 9.4.1 (built-in Kotlin), Gradle 9.8.2, compileSdk/targetSdk 37,
   minSdk 33, no AndroidX. Unit tests use `org.json` from Maven (on the phone
   it's part of Android).

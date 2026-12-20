@@ -40,6 +40,7 @@ import ch.novusopus.claustrum.ui.SchedulesActivity
 import ch.novusopus.claustrum.ui.StatsActivity
 import ch.novusopus.claustrum.ui.StrictActivity
 import ch.novusopus.claustrum.ui.Texts
+import ch.novusopus.claustrum.ui.Ui
 import java.text.DateFormat
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -159,7 +160,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // No screenshots, no screen recording, blank in Recents: the code is shown here.
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        Ui.secure(this)
         setContentView(R.layout.activity_main)
         appliedConfig = Configuration(resources.configuration)
         bindViews()
@@ -323,7 +324,7 @@ class MainActivity : Activity() {
         statusLine.text = when {
             unlocked -> getString(R.string.status_unlocked, minutesSeconds(unlockedFor))
             s.dnsIntact -> getString(R.string.status_locked)
-            else -> getString(R.string.status_locked_dns_wrong, s.host)
+            else -> getString(R.string.status_locked_dns_wrong, Ui.host(this, s.host))
         }
 
         statusDetail.text = buildList {
@@ -344,7 +345,7 @@ class MainActivity : Activity() {
         banner.note(bannerText(s, unlocked))
 
         // Problems with applying the lock matter only while locked; an unlock pauses the retries.
-        val dnsProblem = if (!unlocked && !s.dnsIntact) s.dnsOutcome?.let { lockProblem(it, s.host) } else null
+        val dnsProblem = if (!unlocked && !s.dnsIntact) s.dnsOutcome?.let { lockProblem(it, Ui.host(this, s.host)) } else null
         problem.note(dnsProblem)
         applyAgain.visibility = visibleIf(dnsProblem != null)
         applyAgain.isEnabled = !busy
@@ -397,7 +398,7 @@ class MainActivity : Activity() {
                 add(getString(R.string.banner_problems, healthRows.problemNames(h.copy(items = h.items.filter { it.check in otherProblems }))))
             }
             h.gap?.let { add(getString(R.string.banner_gap, dateTime(it.first), dateTime(it.last))) }
-            if (!unlocked && !s.dnsIntact && s.host != null) add(getString(R.string.banner_dns, s.host))
+            if (!unlocked && !s.dnsIntact && s.host != null) add(getString(R.string.banner_dns, Ui.host(this@MainActivity, s.host)))
         }
         return if (lines.isEmpty()) null else (lines + getString(R.string.banner_details)).joinToString("\n")
     }
@@ -675,7 +676,7 @@ class MainActivity : Activity() {
     }
 
     private fun dnsNow(s: Status): String = when (s.dnsMode) {
-        DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME -> s.dnsHost ?: getString(R.string.dns_mode_unknown)
+        DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME -> Ui.host(this, s.dnsHost) ?: getString(R.string.dns_mode_unknown)
         DevicePolicyManager.PRIVATE_DNS_MODE_OFF -> getString(R.string.dns_mode_off)
         DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC -> getString(R.string.dns_mode_automatic)
         else -> getString(R.string.dns_mode_unknown)

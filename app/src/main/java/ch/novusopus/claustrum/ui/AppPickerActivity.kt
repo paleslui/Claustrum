@@ -44,7 +44,8 @@ class AppPickerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Lists every installed app: secure even in the debug build, so no screenshot can show it.
+        Ui.secure(this, always = true)
         selected += intent.getStringArrayExtra(EXTRA_SELECTED).orEmpty()
         val pad = Ui.dp(this, 16)
         val root = LinearLayout(this).apply {

@@ -50,7 +50,10 @@ less effort is worth reporting.
   system broadcasts only. Everything else is `exported="false"`, and every
   `PendingIntent` is immutable.
 - **Screens** carry `FLAG_SECURE`, so they don't show up in screenshots,
-  screen recordings or the Recents thumbnail.
+  screen recordings or the Recents thumbnail. Only the debug build
+  (`ch.novusopus.claustrum.debug`, a separate app, never the real lock) drops
+  it, for the README's pictures, and masks NextDNS IDs there. The app picker,
+  which lists every installed app, stays secure in every build.
 - **The accessibility service** reads window contents only on the screens it
   guards (Settings, installer, permission dialogs, the supported browsers'
   address bar and title, and with Strict Mode's extras the stores and

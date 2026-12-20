@@ -65,7 +65,7 @@ class HealthActivity : Activity() {
         val lines = buildList {
             if (!h.guardEnabled || !h.guardRunning) add(getString(R.string.banner_guard_off))
             h.gap?.let { add(getString(R.string.banner_gap, time(it.first), time(it.last))) }
-            if (!s.dnsIntact && s.host != null) add(getString(R.string.banner_dns, s.host))
+            if (!s.dnsIntact && s.host != null) add(getString(R.string.banner_dns, Ui.host(this@HealthActivity, s.host)))
         }
         banner.text = lines.joinToString("\n")
         banner.visibility = Ui.visibleIf(lines.isNotEmpty())
@@ -74,13 +74,13 @@ class HealthActivity : Activity() {
             add(getString(if (s.deviceOwner) R.string.health_mode_owner else R.string.health_mode_guard))
             add(getString(if (h.guardRunning) R.string.health_running else R.string.health_not_running))
             add(getString(R.string.status_dns_now, dnsNow(s)))
-            s.host?.let { add(getString(R.string.health_dns_expected, it)) }
+            Ui.host(this@HealthActivity, s.host)?.let { add(getString(R.string.health_dns_expected, it)) }
         }.joinToString("\n")
         rows.render(h)
     }
 
     private fun dnsNow(s: Status): String = when (s.dnsMode) {
-        DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME -> s.dnsHost ?: getString(R.string.dns_mode_unknown)
+        DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME -> Ui.host(this, s.dnsHost) ?: getString(R.string.dns_mode_unknown)
         DevicePolicyManager.PRIVATE_DNS_MODE_OFF -> getString(R.string.dns_mode_off)
         DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC -> getString(R.string.dns_mode_automatic)
         else -> getString(R.string.dns_mode_unknown)
