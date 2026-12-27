@@ -122,6 +122,8 @@
         <activity android:name=".ui.InspectorActivity" android:exported="false" />
         <activity android:name=".ui.StrictActivity" android:exported="false" />
         <activity android:name=".ui.StatsActivity" android:exported="false" />
+        <!-- The debug build on a real phone shows only this (guard/TestBuild.kt). -->
+        <activity android:name=".ui.TestBuildActivity" android:exported="false" />
 
         <!-- The Quick Block widget's button: no screen of its own, never in Recents. -->
         <activity

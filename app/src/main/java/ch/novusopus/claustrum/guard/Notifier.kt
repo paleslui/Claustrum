@@ -64,6 +64,8 @@ object Notifier {
     }
 
     private fun post(context: Context, id: Int, channel: String, title: String, text: String, ongoing: Boolean = false) {
+        // The debug build on a real phone switched itself off on purpose: no "guard is off" alarms.
+        if (TestBuild.refusedHere(context)) return
         val nm = context.getSystemService(NotificationManager::class.java)
         if (!nm.areNotificationsEnabled()) return
         val open = PendingIntent.getActivity(
