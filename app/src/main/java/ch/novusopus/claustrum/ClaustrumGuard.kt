@@ -20,6 +20,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
+import ch.novusopus.claustrum.guard.TestBuild
 import ch.novusopus.claustrum.block.Engine
 import ch.novusopus.claustrum.block.Periods
 import ch.novusopus.claustrum.block.Rules
@@ -193,6 +194,11 @@ class ClaustrumGuard : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        if (TestBuild.refusedHere(this)) {
+            refused = true
+            disableSelf()
+            return
+        }
         store = Store(this)
         usage = Usage.get(this)
         self = applicationInfo.loadLabel(packageManager).toString()
@@ -229,7 +235,11 @@ class ClaustrumGuard : AccessibilityService() {
         if (interactive) main.post(tick)
     }
 
+    /** The debug build on a real phone: does nothing at all (TestBuild). */
+    private var refused = false
+
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (refused) return
         if (!running) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {

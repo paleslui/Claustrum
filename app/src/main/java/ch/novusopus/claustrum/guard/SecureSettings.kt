@@ -59,6 +59,8 @@ object SecureSettings {
      */
     fun setPrivateDns(context: Context, host: String): Boolean {
         if (!canWrite(context)) return false
+        // Only ever a NextDNS hostname, whatever handed it in: this is a system-wide setting.
+        if (ch.novusopus.claustrum.Hostname.normalize(host) != host) return false
         return try {
             val resolver = context.contentResolver
             Settings.Global.putString(resolver, PRIVATE_DNS_SPECIFIER, host)

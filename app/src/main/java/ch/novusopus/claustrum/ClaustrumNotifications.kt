@@ -8,6 +8,7 @@ import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import ch.novusopus.claustrum.guard.TestBuild
 import ch.novusopus.claustrum.block.Engine
 import ch.novusopus.claustrum.guard.Apps
 import ch.novusopus.claustrum.guard.RulesStore
@@ -47,6 +48,10 @@ class ClaustrumNotifications : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        if (TestBuild.refusedHere(this)) {
+            requestUnbind()
+            return
+        }
         store = Store(this)
         connected = true
         RulesStore.addListener(changed)
@@ -75,6 +80,7 @@ class ClaustrumNotifications : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (TestBuild.refusedHere(this)) return
         if (!connected) return
         safely {
             val now = ZonedDateTime.now()

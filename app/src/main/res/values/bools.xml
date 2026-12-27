@@ -7,4 +7,6 @@
         every screen, hostnames in full.
     -->
     <bool name="screenshot_build">false</bool>
+    <!-- true only in the debug build: it refuses to guard anything but an emulator (guard/TestBuild.kt). -->
+    <bool name="emulator_only">false</bool>
 </resources>

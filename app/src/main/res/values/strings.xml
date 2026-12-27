@@ -28,6 +28,8 @@
     <string name="block_home">Zum Startbildschirm</string>
     <string name="block_free_at">Wieder frei ab %1$s</string>
     <string name="block_free_label">Wieder frei ab</string>
+    <string name="test_build_title">Nur für den Emulator</string>
+    <string name="test_build_text">Das ist die Testversion von Claustrum. Sie lässt sich debuggen und darf deshalb auf einem echten Handy keine Bedienungshilfe bekommen: Sie schaltet sich hier selbst ab. Bitte deinstallieren und die normale Claustrum-App verwenden.</string>
     <string name="block_this_page">Diese Seite</string>
     <string name="reason_allowlist">Nur erlaubte Apps</string>
     <string name="reason_always">Dauerhaft gesperrt</string>

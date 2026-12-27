@@ -19,6 +19,31 @@ APK=app/build/outputs/apk/release/app-release.apk
   exit 1
 }
 
+# A release is signed only from a commit that is committed, pushed and
+# reviewed, so every APK on the phone matches public source in git history.
+# Claustrum holds accessibility, device admin and secure-settings rights:
+# nothing unreviewed may ever be signed with its key.
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Nicht freigegeben: Es gibt uncommittete Änderungen (git status). Erst committen und pushen." >&2
+  exit 1
+fi
+git fetch -q origin
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+  echo "Nicht freigegeben: HEAD ist nicht origin/main. Erst pushen (oder auf origin/main wechseln)." >&2
+  exit 1
+fi
+last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+echo "Freigabe für Commit $(git rev-parse --short HEAD)."
+if [ -n "$last" ]; then
+  echo "Änderungen seit $last:"
+  git --no-pager log --format='  %h %an  %s' "$last..HEAD"
+  git --no-pager diff --stat "$last..HEAD" | tail -1
+else
+  echo "Erste getaggte Release: der ganze Verlauf gehört dazu."
+fi
+read -rp "Sind diese Änderungen von dir geprüft und gewollt? (ja/nein): " ok
+[ "$ok" = "ja" ] || { echo "Abgebrochen." >&2; exit 1; }
+
 # Typed like the code: case, spaces and dashes don't matter.
 read -rsp "Keystore-Passwort (vom Code-Papier): " password || true
 echo
@@ -37,6 +62,8 @@ current=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=?[[:space:]]*([0-9]+).
 [ -n "$current" ] || { echo "versionCode nicht gefunden in $GRADLE" >&2; exit 1; }
 next=$((current + 1))
 sed -i '' -E "s/^([[:space:]]*versionCode[[:space:]]*=?[[:space:]]*)[0-9]+/\1$next/" "$GRADLE"
+# A failed build must not leave the bump behind (the next run demands a clean tree).
+trap 'git checkout -q -- "$GRADLE"' ERR
 echo "versionCode $current -> $next"
 
 # No stale APK can be mistaken for this build's. --no-daemon and an
@@ -52,8 +79,15 @@ APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
 actual=$("$APKSIGNER" verify --print-certs "$APK" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-f]+).*/\1/p' | head -1)
 [ "$actual" = "$expected" ] || { echo "APK ist nicht mit Claustrums Schlüssel signiert ($actual)." >&2; exit 1; }
 
+trap - ERR
+# Record exactly what was released: the bump as a commit, and a tag on it.
+name=$(sed -nE "s/^[[:space:]]*versionName[[:space:]]*=?[[:space:]]*'([^']+)'.*/\1/p" "$GRADLE")
+git commit -q -m "Release $name (versionCode $next)" -- "$GRADLE"
+git tag -a "v$name-$next" -m "Claustrum $name, versionCode $next, certificate $actual"
 cp "$APK" ~/Desktop/claustrum-release.apk
 echo
+echo "Release-Commit und Tag v$name-$next sind lokal. Veröffentlichen mit:  git push origin main --follow-tags"
+echo "APK SHA-256: $(shasum -a 256 "$APK" | cut -d' ' -f1)"
 echo "Zertifikat SHA-256: $actual"
 echo "APK -> ~/Desktop/claustrum-release.apk"
 echo "Update on the phone: unlock Claustrum first, then  adb install -r ~/Desktop/claustrum-release.apk"

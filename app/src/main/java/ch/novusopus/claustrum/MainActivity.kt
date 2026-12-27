@@ -161,6 +161,19 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The debug build on a real phone: no setup, only the way out (TestBuild).
+        if (ch.novusopus.claustrum.guard.TestBuild.refusedHere(this)) {
+            // Give up device admin too, so uninstalling needs no code: on a real phone this
+            // build must be easy to remove, not hard (its services are already off).
+            val dpm = getSystemService(DevicePolicyManager::class.java)
+            if (dpm.isAdminActive(Locker.admin(this))) dpm.removeActiveAdmin(Locker.admin(this))
+            val page = Ui.page(this, getString(R.string.test_build_title))
+            page.addView(Ui.text(this, getString(R.string.test_build_text)))
+            page.addView(Ui.button(this, getString(R.string.uninstall)) {
+                startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.fromParts("package", packageName, null)))
+            })
+            return
+        }
         // No screenshots, no screen recording, blank in Recents: the code is shown here.
         Ui.secure(this)
         setContentView(R.layout.activity_main)

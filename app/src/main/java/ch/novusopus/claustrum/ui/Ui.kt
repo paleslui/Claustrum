@@ -29,6 +29,9 @@ object Ui {
      */
     fun secure(activity: Activity, always: Boolean = false) {
         if (always || !screenshotBuild(activity)) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Other apps' floating windows are hidden while Claustrum is in front, in every build,
+        // so none can lay a fake screen over the code field or the buttons (tapjacking).
+        activity.window.setHideOverlayWindows(true)
     }
 
     /** A hostname as shown on screen: in full, or with the NextDNS ID masked in the debug build. */

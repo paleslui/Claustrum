@@ -54,6 +54,24 @@ less effort is worth reporting.
   (`ch.novusopus.claustrum.debug`, a separate app, never the real lock) drops
   it, for the README's pictures, and masks NextDNS IDs there. The app picker,
   which lists every installed app, stays secure in every build.
+- **What the rights can do, and no more:** the accessibility service only ever
+  presses Back and Home (no taps, typing or gestures); the device admin has no
+  policies (it can't lock or wipe the phone); with `WRITE_SECURE_SETTINGS`
+  Claustrum writes exactly two things: Private DNS, and only to a hostname
+  that passes the NextDNS check right before the write, and its own entry in
+  the enabled accessibility services, keeping every other entry. The
+  notification listener reads only which app posted, never the content.
+- **No third-party code** ships in the APK: no runtime dependencies at all.
+- **Overlays:** other apps' floating windows are hidden while Claustrum is in
+  front, so nothing can lay a fake screen over the code field (tapjacking).
+- **The debug build** is debuggable, and a debugger attached over USB runs with
+  the app's rights, so it must never guard a real phone: on anything but an
+  emulator it switches its services off, gives up device admin and only
+  offers to uninstall itself.
+- **Releases** are signed only from a clean tree whose HEAD is `origin/main`,
+  after `release.sh` shows the commits since the last release and asks for a
+  confirmation; the version bump is committed and tagged, so every APK maps
+  to public source.
 - **The accessibility service** reads window contents only on the screens it
   guards (Settings, installer, permission dialogs, the supported browsers'
   address bar and title, and with Strict Mode's extras the stores and

@@ -9,6 +9,9 @@
         it the host is set directly, see Owner.canCheckHost.)
     -->
 
+    <!-- Hide other apps' floating windows over Claustrum's screens (Ui.secure): no fake overlay over the code field. -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
     <!-- Re-apply the lock after a reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

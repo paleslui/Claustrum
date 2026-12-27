@@ -2,4 +2,6 @@
 <resources>
     <!-- Debug build only: allow screenshots, mask NextDNS IDs. See main/res/values/bools.xml. -->
     <bool name="screenshot_build">true</bool>
+    <!-- Debuggable + accessibility must never meet on a real phone: guard/TestBuild.kt. -->
+    <bool name="emulator_only">true</bool>
 </resources>

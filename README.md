@@ -374,7 +374,11 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradle
 - The debug build installs as a **separate app** (`ch.novusopus.claustrum.debug`).
   It's the one for screenshots: its screens don't set `FLAG_SECURE`, and
   NextDNS IDs show as `••••••.dns.nextdns.io`. The app picker stays secure
-  even there. Never use it as the real lock.
+  even there. It runs only on an emulator: on a real phone it switches itself
+  off and offers to uninstall (debuggable + accessibility must never meet).
+- `./release.sh` signs only a clean, pushed `origin/main`, shows the commits
+  since the last release tag and asks before it builds; it then commits the
+  version bump and tags it (`git push origin main --follow-tags` publishes them).
 - Toolchain: AGP 9.4.1 (built-in Kotlin), Gradle 9.8.2, compileSdk/targetSdk 37,
   minSdk 33, no AndroidX. Unit tests use `org.json` from Maven (on the phone
   it's part of Android).
