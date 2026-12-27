@@ -68,6 +68,7 @@ object Ui {
     fun text(context: Context, text: CharSequence? = null, sizeSp: Float = 15f, bold: Boolean = false): TextView =
         TextView(context).apply {
             this.text = text
+            setTextColor(context.getColor(R.color.text))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }

@@ -62,6 +62,10 @@ object Apps {
     fun unsupportedBrowsers(context: Context): Set<String> =
         browsers(context) - DetectionRules.BROWSER_PACKAGES - neverBlock(context)
 
+    /** Every app that can be the home screen (launchers): not apps anyone "uses", so statistics leave them out. */
+    fun homeApps(context: Context): Set<String> =
+        query(context, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+
     /** Apps with a launcher icon. */
     fun launchable(context: Context): Set<String> {
         fresh()

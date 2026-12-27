@@ -127,7 +127,7 @@ class StatsActivity : Activity() {
             Range.WEEK -> getString(R.string.stats_week_of, bounds.first().format(dayFormat), bounds.last().minusDays(1).format(dayFormat))
         }
         val app = applicationContext
-        val self = setOf(packageName)
+        val self = setOf(packageName) + Apps.homeApps(app)
         Locker.peek({
             val usage = Usage.get(app)
             Data(usage.series(bounds, exclude = self), usage.totals(bounds.first(), bounds.last()).filter { it.pkg !in self })

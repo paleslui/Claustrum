@@ -128,16 +128,16 @@ class ScheduleEditActivity : Activity() {
         }
         page.add(modes)
 
-        appsButton = page.add(Ui.button(this, "") {
+        appsButton = page.add(Ui.button(this, "", outline = true) {
             startActivityForResult(AppPickerActivity.intent(this, draft.apps), PICK_APPS)
         }, topDp = 8, wrap = true) as Button
         appsText = page.add(Ui.small(this)) as TextView
 
         page.add(Ui.label(this, getString(R.string.edit_web)), topDp = 24)
         page.add(Ui.small(this, getString(R.string.edit_web_explain)), topDp = 2)
-        sitesButton = page.add(Ui.button(this, "") { editSites() }, topDp = 8, wrap = true) as Button
+        sitesButton = page.add(Ui.button(this, "", outline = true) { editSites() }, topDp = 8, wrap = true) as Button
         sitesText = page.add(Ui.small(this)) as TextView
-        keywordsButton = page.add(Ui.button(this, "") { editKeywords() }, topDp = 8, wrap = true) as Button
+        keywordsButton = page.add(Ui.button(this, "", outline = true) { editKeywords() }, topDp = 8, wrap = true) as Button
         keywordsText = page.add(Ui.small(this)) as TextView
         unsupportedBox = page.add(CheckBox(this).apply {
             setText(R.string.edit_unsupported)
