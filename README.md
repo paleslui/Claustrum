@@ -1,5 +1,38 @@
 # Claustrum
 
+**An Android app blocker you can't talk yourself out of: loosening any block takes a 32-character code that exists only on paper.**
+
+<p align="center">
+  <img src="docs/screenshots.png" width="900"
+       alt="Claustrum: the locked home screen, the schedule editor, the block screen over a blocked app, and the statistics">
+</p>
+<p align="center">
+  <img src="docs/demo.gif" width="270" alt="Creating a schedule, then opening the blocked app, which Claustrum covers with its block screen"><br>
+  <sub>A schedule is created, the app it lists is opened, the block takes over (<a href="docs/demo.mp4">MP4</a>).</sub>
+</p>
+
+**Download:** signed APK on the [Releases page](https://github.com/paleslui/Claustrum/releases/latest).
+Check its certificate before installing, as described in [SECURITY.md](SECURITY.md#verifying-a-release-apk).
+
+### Why
+
+Most app blockers fail at the moment they're needed, because the switch that turns them off is always one tap away.
+Claustrum moves that switch behind a code written on paper and kept somewhere else, so giving in takes a walk, not a tap.
+
+### How it is built
+
+In the default Guard mode, an accessibility service watches which window is in front: it covers blocked apps with a block screen, reads the address bar of supported browsers for website rules, and sends protected Settings pages (Private DNS, Accessibility, device admin, Claustrum's own App info) back to the home screen.
+Schedules combine conditions with AND (time windows, also across midnight; usage and launch limits per hour or day; a place; a Wi-Fi network), and while Claustrum is locked in Strict Mode (the default) every edit has to pass one check: is the new rule set at least as strict as the old one?
+The code is stored only as a salted PBKDF2 hash, and entering it opens a 20-minute window measured on the monotonic clock (`elapsedRealtime`), so moving the wall clock can't stretch it.
+On a phone provisioned as device owner, Android itself also enforces user restrictions (Private DNS, Safe Mode, new users).
+Claustrum has no `INTERNET` permission, every dependency is pinned to a SHA-256 in Gradle's verification metadata, and 158 JUnit tests cover the schedule logic, the strictness check, the code and the clocks on every push.
+
+**Stack:** Kotlin · Android SDK only, no AndroidX (minSdk 33, targetSdk 37) · AccessibilityService, NotificationListenerService, DevicePolicyManager · Gradle 9 with dependency verification · JUnit 4 · GitHub Actions
+
+---
+
+The rest of this README is the full reference.
+
 Claustrum blocks apps, websites and notifications on schedules, keeps
 Android's **Private DNS** on your NextDNS hostname, and protects its own
 settings. It's a replacement for AppBlock. Loosening any of it takes a 32-character code that exists only on

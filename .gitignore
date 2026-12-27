@@ -21,3 +21,6 @@ keystore.properties
 
 # logs
 *.log
+
+# Unedited emulator captures; the README uses the edited files in docs/
+docs/raw/
