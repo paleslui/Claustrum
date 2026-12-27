@@ -99,14 +99,14 @@ class ScheduleEditActivity : Activity() {
 
         val page = Ui.page(this, getString(if (isNew) R.string.edit_title_new else R.string.edit_title))
 
-        page.add(Ui.text(this, getString(R.string.edit_name), bold = true), topDp = 16)
+        page.add(Ui.label(this, getString(R.string.edit_name)), topDp = 16)
         nameInput = page.add(EditText(this).apply {
             setText(draft.name)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             isSingleLine = true
         }) as EditText
 
-        page.add(Ui.text(this, getString(R.string.edit_icon), bold = true), topDp = 16)
+        page.add(Ui.label(this, getString(R.string.edit_icon)), topDp = 16)
         iconRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         page.add(HorizontalScrollView(this).apply { addView(iconRow) })
 
@@ -116,7 +116,7 @@ class ScheduleEditActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> draft = draft.copy(enabled = checked) }
         }, topDp = 16) as Switch
 
-        page.add(Ui.text(this, getString(R.string.edit_mode), bold = true), topDp = 16)
+        page.add(Ui.label(this, getString(R.string.edit_mode)), topDp = 16)
         val modes = RadioGroup(this)
         val block = RadioButton(this).apply { id = View.generateViewId(); setText(R.string.edit_mode_block) }
         val allow = RadioButton(this).apply { id = View.generateViewId(); setText(R.string.edit_mode_allow) }
@@ -133,7 +133,7 @@ class ScheduleEditActivity : Activity() {
         }, topDp = 8, wrap = true) as Button
         appsText = page.add(Ui.small(this)) as TextView
 
-        page.add(Ui.text(this, getString(R.string.edit_web), bold = true), topDp = 24)
+        page.add(Ui.label(this, getString(R.string.edit_web)), topDp = 24)
         page.add(Ui.small(this, getString(R.string.edit_web_explain)), topDp = 2)
         sitesButton = page.add(Ui.button(this, "") { editSites() }, topDp = 8, wrap = true) as Button
         sitesText = page.add(Ui.small(this)) as TextView
@@ -146,7 +146,7 @@ class ScheduleEditActivity : Activity() {
         }, topDp = 8) as CheckBox
         unsupportedText = page.add(Ui.small(this)) as TextView
 
-        page.add(Ui.text(this, getString(R.string.edit_what), bold = true), topDp = 24)
+        page.add(Ui.label(this, getString(R.string.edit_what)), topDp = 24)
         launchBox = page.add(CheckBox(this).apply {
             setText(R.string.edit_block_launch)
             isChecked = draft.blockLaunch
@@ -159,7 +159,7 @@ class ScheduleEditActivity : Activity() {
         }) as CheckBox
         page.add(Ui.small(this, getString(R.string.edit_block_notifications_explain)), topDp = 2)
 
-        page.add(Ui.text(this, getString(R.string.edit_conditions), bold = true), topDp = 24)
+        page.add(Ui.label(this, getString(R.string.edit_conditions)), topDp = 24)
         page.add(Ui.small(this, getString(R.string.edit_conditions_explain)), topDp = 2)
         conditionsBox = page.add(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }) as LinearLayout
         page.add(Ui.button(this, getString(R.string.edit_condition_add), borderless = true) { addCondition() }, wrap = true)
@@ -299,11 +299,11 @@ class ScheduleEditActivity : Activity() {
     private fun renderConditions() {
         conditionsBox.removeAllViews()
         draft.conditions.forEachIndexed { index, condition ->
-            val row = LinearLayout(this).apply {
+            val row = Ui.card(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            row.addView(Ui.text(this, "• " + Texts.condition(this, condition)), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(Ui.text(this, Texts.condition(this, condition)), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             if (condition != Condition.Always) {
                 row.addView(Ui.button(this, getString(R.string.edit_condition_change), borderless = true) {
                     edit(condition) { changed -> replaceCondition(index, changed) }
@@ -315,7 +315,7 @@ class ScheduleEditActivity : Activity() {
                     renderConditions()
                 })
             }
-            conditionsBox.add(row, topDp = 4)
+            conditionsBox.add(row, topDp = 8)
         }
     }
 

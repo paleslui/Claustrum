@@ -69,17 +69,15 @@ class SchedulesActivity : Activity() {
                 schedule.id in blocking -> R.string.schedule_blocking
                 else -> R.string.schedule_idle
             }
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                val pad = Ui.dp(context, 8)
-                setPadding(0, pad, 0, pad)
+            val row = Ui.card(this).apply {
                 isClickable = true
                 isFocusable = true
-                background = context.getDrawable(android.R.drawable.list_selector_background)
+                foreground = context.getDrawable(android.R.drawable.list_selector_background)
                 setOnClickListener { startActivity(ScheduleEditActivity.intent(context, schedule.id)) }
             }
             row.add(Ui.text(this, "${schedule.icon} ${schedule.name}".trim() + "  ·  " + getString(state), 17f, bold = true).apply {
-                if (schedule.id in blocking) setTextColor(Ui.errorColor(context))
+                // Blocking right now is the app working, not an error: cream, not red.
+                if (schedule.id in blocking) setTextColor(context.getColor(R.color.cream))
                 if (!schedule.enabled) alpha = 0.6f
             })
             row.add(Ui.small(this, Texts.schedule(this, schedule)), topDp = 2)

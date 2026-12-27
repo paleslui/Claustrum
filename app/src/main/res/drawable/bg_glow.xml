@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The green glow of novus-opus.ch, high on a black page. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="@color/bg" /></shape></item>
+    <item>
+        <shape>
+            <gradient
+                android:type="radial"
+                android:centerX="0.5"
+                android:centerY="0.26"
+                android:gradientRadius="80%p"
+                android:startColor="#E60B3327"
+                android:centerColor="#80041310"
+                android:endColor="#00000000" />
+        </shape>
+    </item>
+</layer-list>

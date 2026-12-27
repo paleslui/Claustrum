@@ -60,7 +60,7 @@ class QuickBlockActivity : Activity() {
         }, topDp = 16, wrap = true) as Button
         appsText = page.add(Ui.small(this)) as TextView
 
-        page.add(Ui.text(this, getString(R.string.quick_until), bold = true), topDp = 16)
+        page.add(Ui.label(this, getString(R.string.quick_until)), topDp = 16)
         ends = RadioGroup(this)
         keepButton = option(End.KEEP, getString(R.string.quick_keep))
         option(End.M30, getString(R.string.quick_30m))

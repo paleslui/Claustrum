@@ -157,7 +157,7 @@ class StatsActivity : Activity() {
         list.removeAllViews()
         if (data.rows.isEmpty()) list.add(Ui.text(this, getString(R.string.stats_nothing)))
         for (row in data.rows.take(60)) {
-            val item = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val item = Ui.card(this)
             item.add(Ui.text(this, name(row.pkg), bold = true))
             val parts = buildList {
                 if (row.ms > 0) add(duration(row.ms))

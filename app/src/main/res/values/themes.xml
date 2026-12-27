@@ -1,11 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Plain platform theme: no AndroidX. The title lives in the layout. -->
-    <style name="Theme.Claustrum" parent="android:Theme.DeviceDefault.DayNight">
-        <item name="android:windowActionBar">false</item>
-        <item name="android:windowNoTitle">true</item>
-        <!-- Bars are transparent (edge-to-edge): dark icons on the light theme. -->
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+    <!--
+        Plain platform theme, no AndroidX, always dark (novus opus look).
+        Buttons, fields and dialogs pick up the styles below, so screens built
+        in code get the look without setting colors themselves.
+    -->
+    <style name="Theme.Claustrum" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/dim</item>
+        <item name="android:textColorHint">@color/hint</item>
+        <item name="android:textColorLink">@color/cream</item>
+        <item name="android:colorAccent">@color/cream</item>
+        <item name="android:colorPrimary">@color/cream</item>
+        <item name="android:colorControlActivated">@color/cream</item>
+        <item name="android:colorControlNormal">@color/dim</item>
+        <item name="android:colorControlHighlight">@color/ripple</item>
+        <item name="android:colorError">@color/error</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:buttonStyle">@style/Claustrum.Button</item>
+        <item name="android:borderlessButtonStyle">@style/Claustrum.Button.Borderless</item>
+        <item name="android:editTextStyle">@style/Claustrum.Input</item>
+        <item name="android:alertDialogTheme">@style/Claustrum.Dialog</item>
+    </style>
+
+    <style name="Claustrum.Dialog" parent="android:Theme.DeviceDefault.Dialog.Alert">
+        <item name="android:background">#FF06100C</item>
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/dim</item>
+        <item name="android:textColorHint">@color/hint</item>
+        <item name="android:colorAccent">@color/cream</item>
+        <item name="android:colorControlActivated">@color/cream</item>
+        <item name="android:colorControlNormal">@color/dim</item>
+        <item name="android:colorControlHighlight">@color/ripple</item>
+        <item name="android:buttonBarButtonStyle">@style/Claustrum.Button.Borderless</item>
+        <item name="android:editTextStyle">@style/Claustrum.Input</item>
     </style>
 </resources>

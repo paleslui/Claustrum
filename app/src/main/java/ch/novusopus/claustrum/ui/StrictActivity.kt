@@ -39,13 +39,13 @@ class StrictActivity : Activity() {
         message = page.add(Ui.text(this).apply { setTextColor(Ui.errorColor(context)) }, topDp = 8) as TextView
         message.note(null)
 
-        page.add(Ui.text(this, getString(R.string.strict_screens), bold = true), topDp = 24)
+        page.add(Ui.label(this, getString(R.string.strict_screens)), topDp = 24)
         toggle(page, R.string.extra_install, R.string.extra_install_explain, { it.noInstall }) { e, on -> e.copy(noInstall = on) }
         toggle(page, R.string.extra_uninstall, R.string.extra_uninstall_explain, { it.noUninstall }) { e, on -> e.copy(noUninstall = on) }
         toggle(page, R.string.extra_recents, R.string.extra_recents_explain, { it.noRecents }) { e, on -> e.copy(noRecents = on) }
         toggle(page, R.string.extra_settings, R.string.extra_settings_explain, { it.noSettings }) { e, on -> e.copy(noSettings = on) }
 
-        page.add(Ui.text(this, getString(R.string.strict_friction), bold = true), topDp = 24)
+        page.add(Ui.label(this, getString(R.string.strict_friction)), topDp = 24)
         page.add(Ui.text(this, getString(R.string.extra_cooldown)), topDp = 12)
         page.add(Ui.small(this, getString(R.string.extra_cooldown_explain)), topDp = 2)
         cooldowns = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }

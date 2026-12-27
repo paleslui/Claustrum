@@ -27,6 +27,7 @@
     <string name="block_title">%1$s ist gesperrt</string>
     <string name="block_home">Zum Startbildschirm</string>
     <string name="block_free_at">Wieder frei ab %1$s</string>
+    <string name="block_free_label">Wieder frei ab</string>
     <string name="block_this_page">Diese Seite</string>
     <string name="reason_allowlist">Nur erlaubte Apps</string>
     <string name="reason_always">Dauerhaft gesperrt</string>

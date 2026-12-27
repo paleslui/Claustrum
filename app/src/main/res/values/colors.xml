@@ -1,12 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    The look of novus-opus.ch: black, a deep green glow, warm cream as the
+    one accent, pale green-grey text. Claustrum is dark only, so there is no
+    values-night variant.
+-->
 <resources>
     <color name="icon_background">#1F3A5F</color>
+
+    <color name="bg">#FF000000</color>
+    <color name="text">#FFE7EEE9</color>
+    <!-- Secondary text: 7:1 on black -->
+    <color name="dim">#FF8FA399</color>
+    <color name="hint">#998FA399</color>
+    <color name="cream">#FFF6E3A8</color>
+    <!-- Text and marks on cream -->
+    <color name="ink">#FF052E22</color>
+    <!-- Hairlines and outlines: cream at 16 % and 35 % -->
+    <color name="line">#29F6E3A8</color>
+    <color name="line_strong">#59F6E3A8</color>
+    <!-- Card and field fill: white at 4 % -->
+    <color name="fill">#0AFFFFFF</color>
+    <color name="ripple">#29F6E3A8</color>
+    <color name="error">#FFFB7185</color>
     <!-- "green" in the health list -->
-    <color name="ok">#2E7D32</color>
+    <color name="ok">#FF34D399</color>
+
     <!-- Widgets, on the launcher's wallpaper -->
-    <color name="widget_bg">#F2FFFFFF</color>
-    <color name="widget_text">#DE000000</color>
-    <color name="widget_text_secondary">#8A000000</color>
-    <color name="widget_button">#1F3A5F</color>
-    <color name="widget_button_text">#FFFFFFFF</color>
+    <color name="widget_bg">#F2020806</color>
+    <color name="widget_text">#FFE7EEE9</color>
+    <color name="widget_text_secondary">#FF8FA399</color>
+    <color name="widget_button">#FFF6E3A8</color>
+    <color name="widget_button_text">#FF052E22</color>
 </resources>

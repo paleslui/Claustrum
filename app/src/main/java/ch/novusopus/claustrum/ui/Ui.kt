@@ -69,20 +69,51 @@ object Ui {
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
 
-    fun small(context: Context, text: CharSequence? = null) = text(context, text, 13f)
+    /** Secondary text: smaller, in the pale green of the novus opus look. */
+    fun small(context: Context, text: CharSequence? = null) = text(context, text, 13f).apply {
+        setTextColor(context.getColor(R.color.dim))
+    }
 
     fun heading(context: Context, text: CharSequence, large: Boolean = false): TextView =
         TextView(context).apply {
             this.text = text
-            setTextAppearance(if (large) android.R.style.TextAppearance_Large else android.R.style.TextAppearance_Medium)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(context.getColor(R.color.text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (large) 28f else 19f)
         }
 
-    fun button(context: Context, text: CharSequence, borderless: Boolean = false, onClick: (View) -> Unit): Button =
-        (if (borderless) Button(context, null, android.R.attr.borderlessButtonStyle) else Button(context)).apply {
+    /** A section's name: small, monospace, cream (Apps, Bedingungen, …). */
+    fun label(context: Context, text: CharSequence): TextView =
+        TextView(context).apply {
             this.text = text
-            isAllCaps = false
-            setOnClickListener(onClick)
+            typeface = Typeface.MONOSPACE
+            letterSpacing = 0.04f
+            setTextColor(context.getColor(R.color.cream))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         }
+
+    /** A rounded box with a hairline, for one item (a condition, a row of settings). */
+    fun card(context: Context): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundResource(R.drawable.card)
+        setPadding(dp(context, 16), dp(context, 12), dp(context, 8), dp(context, 12))
+    }
+
+    fun button(
+        context: Context,
+        text: CharSequence,
+        borderless: Boolean = false,
+        outline: Boolean = false,
+        onClick: (View) -> Unit,
+    ): Button = when {
+        borderless -> Button(context, null, android.R.attr.borderlessButtonStyle)
+        outline -> Button(context, null, 0, R.style.Claustrum_Button_Outline)
+        else -> Button(context)
+    }.apply {
+        this.text = text
+        isAllCaps = false
+        setOnClickListener(onClick)
+    }
 
     fun errorColor(context: Context): Int {
         val value = TypedValue()

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -39,39 +40,74 @@ class BlockActivity : Activity() {
     private lateinit var icon: ImageView
     private lateinit var title: TextView
     private lateinit var reasons: TextView
+    private lateinit var untilBox: LinearLayout
     private lateinit var until: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ch.novusopus.claustrum.ui.Ui.secure(this)
-        val pad = (24 * resources.displayMetrics.density).toInt()
+        val density = resources.displayMetrics.density
+        val pad = (24 * density).toInt()
+        fun dp(v: Int) = (v * density).toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(pad, pad, pad, pad)
+            setBackgroundResource(R.drawable.bg_glow)
         }
-        icon = ImageView(this).also { root.addView(it, LinearLayout.LayoutParams(pad * 3, pad * 3)) }
-        title = TextView(this).apply {
-            textSize = 24f
+        // Small, in cream: whose screen this is.
+        TextView(this).apply {
+            text = getString(R.string.screen_title).uppercase()
+            typeface = Typeface.MONOSPACE
+            letterSpacing = 0.12f
+            textSize = 12f
+            setTextColor(getColor(R.color.cream))
             gravity = Gravity.CENTER
-            setPadding(0, pad, 0, pad / 2)
+        }.also(root::addView)
+        icon = ImageView(this).also {
+            root.addView(it, LinearLayout.LayoutParams(dp(56), dp(56)).apply { topMargin = dp(20) })
+        }
+        title = TextView(this).apply {
+            textSize = 30f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(getColor(R.color.text))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(8))
         }.also(root::addView)
         reasons = TextView(this).apply {
-            textSize = 17f
-            gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.3f)
-        }.also(root::addView)
-        until = TextView(this).apply {
             textSize = 15f
+            setTextColor(getColor(R.color.dim))
             gravity = Gravity.CENTER
-            setPadding(0, pad / 2, 0, 0)
+            setLineSpacing(0f, 1.35f)
         }.also(root::addView)
-        Button(this).apply {
+        // "Wieder frei ab" over the time, in an outlined box.
+        untilBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.until_box)
+            setPadding(dp(24), dp(14), dp(24), dp(14))
+            addView(TextView(context).apply {
+                setText(R.string.block_free_label)
+                textSize = 13f
+                setTextColor(getColor(R.color.dim))
+                gravity = Gravity.CENTER
+            })
+            until = TextView(context).apply {
+                textSize = 34f
+                typeface = Typeface.MONOSPACE
+                setTextColor(getColor(R.color.cream))
+                gravity = Gravity.CENTER
+            }.also(::addView)
+        }.also {
+            root.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(24) })
+        }
+        Button(this, null, 0, R.style.Claustrum_Button_Outline).apply {
             setText(R.string.block_home)
             setOnClickListener { goHome() }
         }.also {
-            root.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = pad * 2 })
+            root.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(40) })
         }
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -108,8 +144,9 @@ class BlockActivity : Activity() {
         title.text = getString(R.string.block_title, label)
         reasons.text = intent.getStringArrayListExtra(EXTRA_LINES).orEmpty().joinToString("\n")
         val end = intent.getStringExtra(EXTRA_UNTIL)
-        until.text = end?.let { getString(R.string.block_free_at, it) }
-        until.visibility = if (end == null) View.GONE else View.VISIBLE
+        until.text = end
+        untilBox.visibility = if (end == null) View.GONE else View.VISIBLE
+        untilBox.contentDescription = end?.let { getString(R.string.block_free_at, it) }
     }
 
     private fun goHome() {

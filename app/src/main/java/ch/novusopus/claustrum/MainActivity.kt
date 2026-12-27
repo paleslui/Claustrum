@@ -23,6 +23,7 @@ import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Switch
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
@@ -99,6 +100,7 @@ class MainActivity : Activity() {
     private lateinit var confirmBack: Button
     private lateinit var main: View
     private lateinit var statusLine: TextView
+    private lateinit var statusIcon: ImageView
     private lateinit var statusDetail: TextView
     private lateinit var banner: TextView
     private lateinit var problem: TextView
@@ -321,6 +323,7 @@ class MainActivity : Activity() {
         if (renderedUnlocked && !unlocked) hideSettingsState()
         renderedUnlocked = unlocked
 
+        statusIcon.setImageResource(if (unlocked) R.drawable.ic_lock_open else R.drawable.ic_lock)
         statusLine.text = when {
             unlocked -> getString(R.string.status_unlocked, minutesSeconds(unlockedFor))
             s.dnsIntact -> getString(R.string.status_locked)
@@ -750,6 +753,7 @@ class MainActivity : Activity() {
         confirmBack = findViewById(R.id.confirmBack)
         main = findViewById(R.id.main)
         statusLine = findViewById(R.id.statusLine)
+        statusIcon = findViewById(R.id.statusIcon)
         statusDetail = findViewById(R.id.statusDetail)
         banner = findViewById(R.id.banner)
         problem = findViewById(R.id.problem)
