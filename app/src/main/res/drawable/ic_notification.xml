@@ -1,21 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher icon's padlock, cropped for the status bar. -->
+<!-- The logo's arch and keyhole for the status bar (white, tinted by the system). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="48"
-    android:viewportHeight="48">
-    <group
-        android:translateX="-30"
-        android:translateY="-29">
-        <path
-            android:pathData="M44,49 V42 A10,10 0 0 1 64,42 V49"
-            android:strokeWidth="5"
-            android:strokeColor="#FFFFFF"
-            android:strokeLineCap="round" />
-        <path
-            android:fillColor="#FFFFFF"
-            android:fillType="evenOdd"
-            android:pathData="M40,48 H68 A4,4 0 0 1 72,52 V72 A4,4 0 0 1 68,76 H40 A4,4 0 0 1 36,72 V52 A4,4 0 0 1 40,48 Z M54,56 A4,4 0 0 1 56,63.46 V68 H52 V63.46 A4,4 0 0 1 54,56 Z" />
-    </group>
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M6.5,20 V10.5 A5.5,5.5 0 0 1 17.5,10.5 V20 M3.5,20 H20.5"
+        android:strokeWidth="2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10.6,12.6 A1.4,1.4 0 1 1 13.4,12.6 A1.4,1.4 0 1 1 10.6,12.6 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11.4,13.6 L11,17 L13,17 L12.6,13.6 Z" />
 </vector>

@@ -5,8 +5,6 @@
     values-night variant.
 -->
 <resources>
-    <color name="icon_background">#1F3A5F</color>
-
     <color name="bg">#FF000000</color>
     <color name="text">#FFE7EEE9</color>
     <!-- Secondary text: 7:1 on black -->

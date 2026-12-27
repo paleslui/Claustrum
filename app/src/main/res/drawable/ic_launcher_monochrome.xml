@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon: the arch in one color (Android tints it), a little bolder for small sizes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M36,78 V50 A18,18 0 0 1 72,50 V78 M30,78 H78"
+        android:strokeWidth="3.6"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M50,57 A4,4 0 1 1 58,57 A4,4 0 1 1 50,57 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M52.2,59.5 L51,68 L57,68 L55.8,59.5 Z" />
+</vector>

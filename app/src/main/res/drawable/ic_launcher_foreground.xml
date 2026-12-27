@@ -1,17 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A padlock, inside the adaptive icon's 66dp safe zone. -->
+<!--
+    The logo: a round arch with a keyhole. Claustrum is Latin for the enclosed
+    part of a monastery. Cream on the green ground, inside the adaptive icon's
+    66dp safe zone (21..87).
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Inner arch, faint -->
     <path
-        android:pathData="M44,49 V42 A10,10 0 0 1 64,42 V49"
-        android:strokeWidth="5"
-        android:strokeColor="#FFFFFF"
+        android:pathData="M42,78 V51 A12,12 0 0 1 66,51 V78"
+        android:strokeWidth="1.4"
+        android:strokeColor="#73F6E3A8" />
+    <!-- Outer arch and the floor -->
+    <path
+        android:pathData="M36,78 V50 A18,18 0 0 1 72,50 V78"
+        android:strokeWidth="3"
+        android:strokeColor="#FFF6E3A8"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M30,78 H78"
+        android:strokeWidth="3"
+        android:strokeColor="#FFF6E3A8"
         android:strokeLineCap="round" />
+    <!-- Keyhole -->
     <path
-        android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M40,48 H68 A4,4 0 0 1 72,52 V72 A4,4 0 0 1 68,76 H40 A4,4 0 0 1 36,72 V52 A4,4 0 0 1 40,48 Z M54,56 A4,4 0 0 1 56,63.46 V68 H52 V63.46 A4,4 0 0 1 54,56 Z" />
+        android:fillColor="#FFF6E3A8"
+        android:pathData="M50.4,57 A3.6,3.6 0 1 1 57.6,57 A3.6,3.6 0 1 1 50.4,57 Z" />
+    <path
+        android:fillColor="#FFF6E3A8"
+        android:pathData="M52.4,59.5 L51.4,68 L56.6,68 L55.6,59.5 Z" />
 </vector>
