@@ -11,6 +11,9 @@
   <sub>A schedule is created, the app it lists is opened, the block takes over (<a href="docs/demo.mp4">MP4</a>).</sub>
 </p>
 
+**Download:** signed APK on the [Releases page](https://github.com/paleslui/Claustrum/releases/latest).
+Check its certificate before installing, as described in [SECURITY.md](SECURITY.md#verifying-a-release-apk).
+
 ### Why
 
 Most app blockers fail at the moment they're needed, because the switch that turns them off is always one tap away.
